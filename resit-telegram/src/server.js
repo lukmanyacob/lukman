@@ -2,6 +2,7 @@ import express from "express";
 import { config } from "./config.js";
 import { call, parseUpdate, sendText, webhookSecret } from "./telegram.js";
 import { processReceipt } from "./process.js";
+import { GeminiBusyError } from "./extract.js";
 
 // Telegram may deliver the same update more than once; remember recent ids.
 const seen = new Map();
@@ -42,7 +43,11 @@ async function handle(msg) {
     }
   } catch (err) {
     console.error(`Failed to process update ${msg.updateId}:`, err);
-    await sendText(msg.chatId, "⚠️ Maaf, ada masalah semasa memproses resit ni. Cuba hantar sekali lagi.", msg.messageId);
+    const text =
+      err instanceof GeminiBusyError
+        ? "⏳ AI Google tengah sibuk sekarang. Cuba hantar resit ni sekali lagi dalam beberapa minit."
+        : "⚠️ Maaf, ada masalah semasa memproses resit ni. Cuba hantar sekali lagi.";
+    await sendText(msg.chatId, text, msg.messageId);
   }
 }
 

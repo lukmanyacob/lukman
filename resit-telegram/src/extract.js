@@ -52,7 +52,47 @@ Rules:
 - is_deductible: true for typical business costs (office supplies, software, business travel, fuel, equipment, client meals); false for personal groceries, personal items and household shopping.
 - If the image is not a receipt or invoice, set is_receipt to false and the other fields to null / "Other" / false.`;
 
-const FALLBACK_MODELS = ["gemini-flash-latest", "gemini-3.5-flash", "gemini-2.5-flash"];
+const FALLBACK_MODELS = ["gemini-flash-latest", "gemini-3.5-flash", "gemini-flash-lite-latest", "gemini-2.5-flash"];
+
+export class GeminiBusyError extends Error {}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Free-tier Gemini models are sometimes overloaded (503), out of quota (429) or
+ * retired (404). Retry briefly, then move on to the next model.
+ */
+async function generateWithFallback(request) {
+  const models = [...new Set([config.gemini.model, ...FALLBACK_MODELS])];
+  let busy = false;
+  for (const model of models) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        return await client().models.generateContent({ model, ...request });
+      } catch (err) {
+        const status = err instanceof ApiError ? err.status : undefined;
+        if (status === 503 || status === 500) {
+          busy = true;
+          console.warn(`Gemini ${model} busy (${status}), attempt ${attempt}`);
+          if (attempt === 1) {
+            await sleep(3000);
+            continue;
+          }
+        } else if (status === 429) {
+          busy = true;
+          console.warn(`Gemini ${model} quota reached (429)`);
+        } else if (status === 404) {
+          console.warn(`Gemini model ${model} not found`);
+        } else {
+          throw err;
+        }
+        break; // try the next model
+      }
+    }
+  }
+  if (busy) throw new GeminiBusyError("All Gemini models are busy or out of quota");
+  throw new Error(`None of these Gemini models are available: ${models.join(", ")}`);
+}
 
 let ai;
 function client() {
@@ -80,19 +120,7 @@ export async function extractReceipt(data, mimeType) {
     },
   };
 
-  // Google retires model names from time to time: if one is not found, try the next.
-  const models = [...new Set([config.gemini.model, ...FALLBACK_MODELS])];
-  let response;
-  for (const [i, model] of models.entries()) {
-    try {
-      response = await client().models.generateContent({ model, ...request });
-      break;
-    } catch (err) {
-      const notFound = err instanceof ApiError && err.status === 404;
-      if (!notFound || i === models.length - 1) throw err;
-      console.warn(`Gemini model ${model} not found, trying ${models[i + 1]}`);
-    }
-  }
+  const response = await generateWithFallback(request);
 
   const text = response.text;
   if (!text) {
