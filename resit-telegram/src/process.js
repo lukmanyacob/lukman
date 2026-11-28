@@ -1,6 +1,6 @@
 import { downloadFile, sendText, sendTyping } from "./telegram.js";
 import { extractReceipt } from "./extract.js";
-import { uploadToDrive, appendReceiptRow } from "./google.js";
+import { saveReceipt } from "./sheet.js";
 
 const EXT = {
   "image/jpeg": "jpg",
@@ -35,8 +35,7 @@ export async function processReceipt(msg) {
   const vendor = (receipt.vendor_name || "resit").replace(/[^\p{L}\p{N} _-]/gu, "").trim().slice(0, 40);
   const filename = `${stamp} ${vendor} ${msg.chatId}-${msg.messageId}.${EXT[type]}`;
 
-  const fileUrl = await uploadToDrive(data, type, filename);
-  await appendReceiptRow(receipt, fileUrl);
+  await saveReceipt(receipt, data, type, filename);
 
   const amount =
     receipt.total_amount != null

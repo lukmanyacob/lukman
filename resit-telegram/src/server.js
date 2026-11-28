@@ -2,7 +2,6 @@ import express from "express";
 import { config } from "./config.js";
 import { call, parseUpdate, sendText, webhookSecret } from "./telegram.js";
 import { processReceipt } from "./process.js";
-import { ensureHeader } from "./google.js";
 
 // Telegram may deliver the same update more than once; remember recent ids.
 const seen = new Map();
@@ -63,12 +62,6 @@ app.post("/telegram", (req, res) => {
 
 app.listen(config.port, async () => {
   console.log(`Listening on port ${config.port}`);
-
-  try {
-    await ensureHeader();
-  } catch (err) {
-    console.error("Could not prepare the Google Sheet header:", err.message);
-  }
 
   if (config.publicUrl) {
     const url = `${config.publicUrl}/telegram`;

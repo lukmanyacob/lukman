@@ -14,7 +14,7 @@ Lajur dalam Sheet:
 
 Baris tajuk dibuat sendiri jika Sheet masih kosong.
 
-Semua yang diperlukan adalah percuma: Telegram, Gemini (pakej percuma), Google Drive/Sheets dan Render (pakej percuma).
+Semua yang diperlukan adalah percuma: Telegram, Gemini (pakej percuma), Google Sheets + Apps Script dan Render (pakej percuma). Tak perlu Google Cloud console.
 
 ---
 
@@ -34,31 +34,26 @@ Semua yang diperlukan adalah percuma: Telegram, Gemini (pakej percuma), Google D
 2. Tekan **Create API key**
 3. Simpan kunci tersebut → `GEMINI_API_KEY`
 
-## Langkah 3: Google Drive dan Sheets (20 minit)
+## Langkah 3: Google Drive dan Sheets (10 minit)
 
 ### 3a. Folder dan Sheet
-1. Dalam Google Drive, buat folder **Receipts**. Buka folder tu dan salin bahagian selepas `/folders/` dalam URL → `GOOGLE_DRIVE_FOLDER_ID`
-2. Buat Google Sheet baru bernama **Receipts Data**. Salin bahagian antara `/d/` dan `/edit` dalam URL → `GOOGLE_SHEET_ID`
+1. Dalam Google Drive, buat folder bernama **Receipts**. Nama mesti sama dengan `FOLDER_NAME` dalam skrip.
+2. Buat Google Sheet baru bernama **Receipts Data**.
 
-### 3b. Benarkan bot tulis ke Drive dan Sheets
-1. Buka **console.cloud.google.com** dan buat projek baru (contohnya `resit-bot`).
-2. Cari **Google Drive API** dan tekan **Enable**. Buat perkara yang sama untuk **Google Sheets API**.
-3. Pergi ke **OAuth consent screen** (atau *Google Auth Platform*):
-   - Jenis pengguna: **External**
-   - Isi nama app dan email awak
-   - Di bahagian *Audience*, tekan **Publish app** supaya statusnya **In production**.
-     ⚠️ Kalau dibiarkan dalam status "Testing", akses akan tamat selepas 7 hari.
-4. Pergi ke **Credentials → Create credentials → OAuth client ID**:
-   - Application type: **Web application**
-   - Di bawah *Authorized redirect URIs*, tambah: `https://developers.google.com/oauthplayground`
-   - Tekan Create, kemudian salin **Client ID** → `GOOGLE_CLIENT_ID` dan **Client secret** → `GOOGLE_CLIENT_SECRET`
-5. Buka **developers.google.com/oauthplayground**:
-   - Tekan ikon ⚙️ di kanan atas, tanda **Use your own OAuth credentials**, dan masukkan Client ID dan Client secret tadi.
-   - Di kotak kiri bawah (*Input your own scopes*), tampal:
-     `https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/spreadsheets`
-   - Tekan **Authorize APIs** dan log masuk. Google akan tunjuk amaran "app belum disahkan". Ini normal untuk app sendiri: tekan *Advanced → Go to …*
-   - Tekan **Exchange authorization code for tokens**
-   - Salin **Refresh token** → `GOOGLE_REFRESH_TOKEN`
+### 3b. Pasang skrip dalam Sheet
+1. Dalam Sheet **Receipts Data**, pergi ke menu **Extensions → Apps Script**.
+2. Padam semua kod yang ada, kemudian tampal isi fail [`apps-script/Code.gs`](apps-script/Code.gs).
+3. Tukar `TUKAR-KATA-RAHSIA-INI` kepada kata rahsia awak sendiri (huruf dan nombor, tanpa jarak). Simpan juga kata rahsia ni → `APPS_SCRIPT_SECRET`
+4. Tekan ikon 💾 untuk simpan.
+5. Tekan **Deploy → New deployment**. Tekan ikon ⚙️ di sebelah *Select type*, kemudian pilih **Web app**:
+   - **Execute as:** Me
+   - **Who has access:** Anyone
+6. Tekan **Deploy**, kemudian **Authorize access**, dan pilih akaun awak.
+   Google akan tunjuk amaran "Google hasn't verified this app". Ini normal untuk skrip sendiri: tekan **Advanced → Go to … (unsafe) → Allow**.
+7. Salin **Web app URL** (yang berakhir dengan `/exec`) → `APPS_SCRIPT_URL`
+8. Uji: buka URL tu dalam browser. Ia sepatutnya tunjuk `{"ok":true,"message":"Resit bot script is running"}`.
+
+Kalau awak ubah skrip nanti: **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. URL kekal sama.
 
 ## Langkah 4: Letak bot di Render (10 minit)
 
@@ -73,12 +68,8 @@ Semua yang diperlukan adalah percuma: Telegram, Gemini (pakej percuma), Google D
 4. Di bahagian **Environment Variables**, masukkan:
    - `TELEGRAM_BOT_TOKEN`
    - `GEMINI_API_KEY`
-   - `GOOGLE_CLIENT_ID`
-   - `GOOGLE_CLIENT_SECRET`
-   - `GOOGLE_REFRESH_TOKEN`
-   - `GOOGLE_DRIVE_FOLDER_ID`
-   - `GOOGLE_SHEET_ID`
-   - `GOOGLE_SHEET_NAME` (biasanya `Sheet1`; semak nama tab di bawah Sheet)
+   - `APPS_SCRIPT_URL`
+   - `APPS_SCRIPT_SECRET`
 5. Tekan **Deploy**. Tunggu sehingga status bertukar kepada **Live**.
 
 Bot akan sambung ke Telegram secara automatik.
@@ -114,5 +105,6 @@ npm start                         # tanpa PUBLIC_URL, bot guna polling (boleh uj
 | `src/server.js` | Server Express, webhook `/telegram` (atau polling) |
 | `src/telegram.js` | Panggilan Telegram Bot API |
 | `src/extract.js` | Hantar gambar ke Gemini dan dapatkan data dalam bentuk JSON |
-| `src/google.js` | Muat naik ke Drive dan tambah baris ke Sheets |
+| `src/sheet.js` | Hantar resit ke Apps Script |
+| `apps-script/Code.gs` | Skrip dalam Google Sheet: simpan gambar ke Drive dan tambah baris |
 | `src/process.js` | Gabungkan semua langkah untuk satu resit |

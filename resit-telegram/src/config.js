@@ -29,12 +29,9 @@ export const config = {
     model: process.env.GEMINI_MODEL || "gemini-flash-latest",
   },
 
-  google: {
-    clientId: () => required("GOOGLE_CLIENT_ID"),
-    clientSecret: () => required("GOOGLE_CLIENT_SECRET"),
-    refreshToken: () => required("GOOGLE_REFRESH_TOKEN"),
-    driveFolderId: () => required("GOOGLE_DRIVE_FOLDER_ID"),
-    spreadsheetId: () => required("GOOGLE_SHEET_ID"),
-    sheetName: process.env.GOOGLE_SHEET_NAME || "Sheet1",
+  // Google Apps Script web app that writes to Drive and Sheets (see apps-script/Code.gs).
+  appsScript: {
+    url: () => required("APPS_SCRIPT_URL"),
+    secret: () => required("APPS_SCRIPT_SECRET"),
   },
 };
