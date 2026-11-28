@@ -26,7 +26,7 @@ export const config = {
 
   gemini: {
     apiKey: () => required("GEMINI_API_KEY"),
-    model: process.env.GEMINI_MODEL || "gemini-flash-latest",
+    model: process.env.GEMINI_MODEL || "gemini-3.8-flash",
   },
 
   // Google Apps Script web app that writes to Drive and Sheets (see apps-script/Code.gs).

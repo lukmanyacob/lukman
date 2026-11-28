@@ -1,4 +1,4 @@
-import { GoogleGenAI, createPartFromBase64, createUserContent } from "@google/genai";
+import { ApiError, GoogleGenAI, createPartFromBase64, createUserContent } from "@google/genai";
 import { z } from "zod";
 import { config } from "./config.js";
 
@@ -52,9 +52,12 @@ Rules:
 - is_deductible: true for typical business costs (office supplies, software, business travel, fuel, equipment, client meals); false for personal groceries, personal items and household shopping.
 - If the image is not a receipt or invoice, set is_receipt to false and the other fields to null / "Other" / false.`;
 
+const FALLBACK_MODELS = ["gemini-flash-latest", "gemini-3.5-flash", "gemini-2.5-flash"];
+
 let ai;
 function client() {
-  if (!ai) ai = new GoogleGenAI({ apiKey: config.gemini.apiKey() });
+  // v1beta carries the newest models and the "-latest" aliases; v1 (the SDK default) does not.
+  if (!ai) ai = new GoogleGenAI({ apiKey: config.gemini.apiKey(), apiVersion: "v1beta" });
   return ai;
 }
 
@@ -64,8 +67,7 @@ function client() {
  * @param {string} mimeType  e.g. image/jpeg, image/png, image/webp, application/pdf
  */
 export async function extractReceipt(data, mimeType) {
-  const response = await client().models.generateContent({
-    model: config.gemini.model,
+  const request = {
     contents: createUserContent([
       createPartFromBase64(data.toString("base64"), mimeType),
       "Extract the fields from this receipt.",
@@ -76,7 +78,21 @@ export async function extractReceipt(data, mimeType) {
       responseJsonSchema: RESPONSE_JSON_SCHEMA,
       temperature: 0,
     },
-  });
+  };
+
+  // Google retires model names from time to time: if one is not found, try the next.
+  const models = [...new Set([config.gemini.model, ...FALLBACK_MODELS])];
+  let response;
+  for (const [i, model] of models.entries()) {
+    try {
+      response = await client().models.generateContent({ model, ...request });
+      break;
+    } catch (err) {
+      const notFound = err instanceof ApiError && err.status === 404;
+      if (!notFound || i === models.length - 1) throw err;
+      console.warn(`Gemini model ${model} not found, trying ${models[i + 1]}`);
+    }
+  }
 
   const text = response.text;
   if (!text) {
