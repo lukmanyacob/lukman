@@ -11,18 +11,22 @@ function required(name) {
 export const config = {
   port: Number(process.env.PORT || 3000),
 
-  whatsapp: {
-    token: () => required("WHATSAPP_TOKEN"),
-    phoneNumberId: () => required("WHATSAPP_PHONE_NUMBER_ID"),
-    verifyToken: () => required("WHATSAPP_VERIFY_TOKEN"),
-    // Optional: when set, every webhook POST must carry a valid X-Hub-Signature-256.
-    appSecret: process.env.WHATSAPP_APP_SECRET || "",
-    graphVersion: process.env.WHATSAPP_GRAPH_VERSION || "v21.0",
-    // Optional comma-separated list of phone numbers (e.g. 60123456789) allowed to use the bot.
-    allowedNumbers: (process.env.ALLOWED_NUMBERS || "")
+  // Public HTTPS address of this server. Render sets RENDER_EXTERNAL_URL automatically.
+  // When empty, the bot uses polling instead of a webhook (handy for testing on a laptop).
+  publicUrl: (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/$/, ""),
+
+  telegram: {
+    token: () => required("TELEGRAM_BOT_TOKEN"),
+    // Telegram user ids allowed to use the bot, comma-separated. Empty = anyone.
+    allowedUserIds: (process.env.ALLOWED_USER_IDS || "")
       .split(",")
       .map((n) => n.trim())
       .filter(Boolean),
+  },
+
+  gemini: {
+    apiKey: () => required("GEMINI_API_KEY"),
+    model: process.env.GEMINI_MODEL || "gemini-flash-latest",
   },
 
   google: {
@@ -32,9 +36,5 @@ export const config = {
     driveFolderId: () => required("GOOGLE_DRIVE_FOLDER_ID"),
     spreadsheetId: () => required("GOOGLE_SHEET_ID"),
     sheetName: process.env.GOOGLE_SHEET_NAME || "Sheet1",
-  },
-
-  claude: {
-    model: process.env.CLAUDE_MODEL || "claude-opus-5-5",
   },
 };

@@ -1,14 +1,13 @@
 {
-  "name": "resit-whatsapp",
+  "name": "resit-telegram",
   "version": "1.0.0",
   "scripts": {
     "start": "node src/server.js",
-    "google-auth": "node scripts/google-auth.js",
     "test-extract": "node scripts/test-extract.js"
   },
   "type": "module",
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0",
+    "@google/genai": "^3.6.1",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "googleapis": "^190.0.0",

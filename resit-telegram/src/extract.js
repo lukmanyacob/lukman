@@ -1,6 +1,5 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { GoogleGenAI, createPartFromBase64, createUserContent } from "@google/genai";
 import { z } from "zod";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { config } from "./config.js";
 
 export const EXPENSE_CATEGORIES = [
@@ -28,11 +27,11 @@ export const ReceiptSchema = z.object({
     .number()
     .nullable()
     .describe("GST / SST / VAT amount included in the total, or null if not shown"),
-  currency: z.string().nullable().describe("ISO currency code if it can be inferred, e.g. AUD, MYR"),
+  currency: z.string().nullable().describe("ISO currency code if it can be inferred, e.g. MYR, AUD"),
   payment_method: z
     .string()
     .nullable()
-    .describe("e.g. Cash, Mastercard, Visa, EFTPOS, Debit Card, E-Wallet"),
+    .describe("e.g. Cash, Mastercard, Visa, Debit Card, E-Wallet, DuitNow"),
   expense_category: z.enum(EXPENSE_CATEGORIES),
   is_deductible: z
     .boolean()
@@ -40,17 +39,24 @@ export const ReceiptSchema = z.object({
   is_receipt: z.boolean().describe("False if the image is not a receipt or invoice at all"),
 });
 
+// Gemini accepts a subset of JSON Schema; drop the "$schema" marker zod adds.
+const { $schema, ...RESPONSE_JSON_SCHEMA } = z.toJSONSchema(ReceiptSchema);
+
 const SYSTEM_PROMPT = `You read photos and PDFs of receipts and invoices and extract bookkeeping fields.
 
 Rules:
 - Copy numbers exactly as printed. total_amount is the final amount paid (after discounts, including tax).
-- If the receipt states tax "included" (e.g. "GST included in total", "Total includes GST"), put that tax figure in gst_amount.
+- If the receipt states tax "included" (e.g. "GST included in total", "SST 6%"), put that tax figure in gst_amount.
 - Use null for any field that is not visible or cannot be read with confidence. Do not guess dates or amounts.
-- Convert dates to YYYY-MM-DD. Receipts from Australia, Malaysia and the UK use day/month order.
+- Convert dates to YYYY-MM-DD. Receipts from Malaysia, Australia and the UK use day/month order.
 - is_deductible: true for typical business costs (office supplies, software, business travel, fuel, equipment, client meals); false for personal groceries, personal items and household shopping.
 - If the image is not a receipt or invoice, set is_receipt to false and the other fields to null / "Other" / false.`;
 
-const client = new Anthropic();
+let ai;
+function client() {
+  if (!ai) ai = new GoogleGenAI({ apiKey: config.gemini.apiKey() });
+  return ai;
+}
 
 /**
  * Extract receipt fields from an image or PDF.
@@ -58,44 +64,24 @@ const client = new Anthropic();
  * @param {string} mimeType  e.g. image/jpeg, image/png, image/webp, application/pdf
  */
 export async function extractReceipt(data, mimeType) {
-  const base64 = data.toString("base64");
-  const fileBlock =
-    mimeType === "application/pdf"
-      ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: base64 } }
-      : { type: "image", source: { type: "base64", media_type: normaliseImageType(mimeType), data: base64 } };
-
-  const response = await client.beta.messages.parse({
-    model: config.claude.model,
-    max_tokens: 16000,
-    system: SYSTEM_PROMPT,
-    output_config: {
-      effort: "low",
-      format: betaZodOutputFormat(ReceiptSchema),
+  const response = await client().models.generateContent({
+    model: config.gemini.model,
+    contents: createUserContent([
+      createPartFromBase64(data.toString("base64"), mimeType),
+      "Extract the fields from this receipt.",
+    ]),
+    config: {
+      systemInstruction: SYSTEM_PROMPT,
+      responseMimeType: "application/json",
+      responseJsonSchema: RESPONSE_JSON_SCHEMA,
+      temperature: 0,
     },
-    // If the main model declines a request, the API retries it on a fallback model.
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    messages: [
-      {
-        role: "user",
-        content: [fileBlock, { type: "text", text: "Extract the fields from this receipt." }],
-      },
-    ],
   });
 
-  if (response.stop_reason === "refusal") {
-    throw new Error("Claude menolak memproses gambar ini");
+  const text = response.text;
+  if (!text) {
+    const reason = response.candidates?.[0]?.finishReason ?? response.promptFeedback?.blockReason;
+    throw new Error(`Gemini tidak memberi jawapan (${reason ?? "sebab tidak diketahui"})`);
   }
-  if (response.stop_reason === "max_tokens" || !response.parsed_output) {
-    throw new Error(`Gagal baca resit (stop_reason=${response.stop_reason})`);
-  }
-  return response.parsed_output;
-}
-
-function normaliseImageType(mimeType) {
-  const supported = ["image/jpeg", "image/png", "image/gif", "image/webp"];
-  const base = (mimeType || "").split(";")[0].trim().toLowerCase();
-  if (supported.includes(base)) return base;
-  if (base === "image/jpg") return "image/jpeg";
-  throw new Error(`Jenis fail tidak disokong: ${mimeType}`);
+  return ReceiptSchema.parse(JSON.parse(text));
 }
