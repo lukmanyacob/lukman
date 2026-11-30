@@ -19,9 +19,11 @@ export async function processReceipt(msg) {
 
   await sendTyping(msg.chatId);
   const data = await downloadFile(msg.fileId);
+  console.log(`[${msg.updateId}] downloaded ${data.length} bytes (${type})`);
 
   // Read the receipt first so we can name the Drive file nicely.
-  const receipt = await extractReceipt(data, type);
+  const receipt = await extractReceipt(data, type, msg.caption);
+  console.log(`[${msg.updateId}] read: ${receipt.vendor_name} ${receipt.date} ${receipt.total_amount}`);
   if (!receipt.is_receipt) {
     await sendText(
       msg.chatId,
@@ -36,6 +38,7 @@ export async function processReceipt(msg) {
   const filename = `${stamp} ${vendor} ${msg.chatId}-${msg.messageId}.${EXT[type]}`;
 
   await saveReceipt(receipt, data, type, filename);
+  console.log(`[${msg.updateId}] saved to Google Sheets`);
 
   const amount =
     receipt.total_amount != null

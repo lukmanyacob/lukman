@@ -9,6 +9,8 @@ export async function call(method, params = {}) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
+    // Long polling (getUpdates) waits up to params.timeout seconds on purpose.
+    signal: AbortSignal.timeout(((params.timeout ?? 0) + 30) * 1000),
   });
   const body = await res.json().catch(() => ({}));
   if (!body.ok) {
@@ -44,7 +46,9 @@ export async function sendTyping(chatId) {
 /** Download a file the user sent. Returns a Buffer. */
 export async function downloadFile(fileId) {
   const file = await call("getFile", { file_id: fileId });
-  const res = await fetch(`${API}/file/bot${config.telegram.token()}/${file.file_path}`);
+  const res = await fetch(`${API}/file/bot${config.telegram.token()}/${file.file_path}`, {
+    signal: AbortSignal.timeout(60_000),
+  });
   if (!res.ok) throw new Error(`Telegram file download failed: ${res.status}`);
   return Buffer.from(await res.arrayBuffer());
 }
@@ -57,7 +61,7 @@ export function webhookSecret() {
 /**
  * Turn a Telegram update into something simple.
  * Returns null for updates we ignore, else
- * { updateId, chatId, userId, messageId, kind: "photo"|"document"|"text"|"other", fileId?, mimeType?, text? }
+ * { updateId, chatId, userId, messageId, caption, kind: "photo"|"document"|"text"|"other", fileId?, mimeType?, text? }
  */
 export function parseUpdate(update) {
   const msg = update?.message;
@@ -67,6 +71,7 @@ export function parseUpdate(update) {
     chatId: msg.chat.id,
     userId: String(msg.from?.id ?? ""),
     messageId: msg.message_id,
+    caption: msg.caption ?? "",
   };
   if (msg.photo?.length) {
     // Telegram sends several sizes; the last one is the largest. Photos are always JPEG.

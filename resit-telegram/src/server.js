@@ -16,7 +16,12 @@ function alreadySeen(id) {
 
 function dispatch(update) {
   const msg = parseUpdate(update);
-  if (!msg || alreadySeen(msg.updateId)) return;
+  if (!msg) return;
+  if (alreadySeen(msg.updateId)) {
+    console.log(`[${msg.updateId}] duplicate delivery, ignored`);
+    return;
+  }
+  console.log(`[${msg.updateId}] received ${msg.kind} from user ${msg.userId}`);
   handle(msg).catch((err) => console.error(`Unexpected error for update ${msg.updateId}:`, err));
 }
 
@@ -55,6 +60,21 @@ const app = express();
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/", (_req, res) => res.send("Resit Telegram bot is running"));
+
+// Quick health check: does Telegram report problems delivering messages to us?
+app.get("/status", async (_req, res) => {
+  try {
+    const info = await call("getWebhookInfo");
+    res.json({
+      webhook_url: info.url || null,
+      pending_messages: info.pending_update_count,
+      last_error_time: info.last_error_date ? new Date(info.last_error_date * 1000).toISOString() : null,
+      last_error_message: info.last_error_message ?? null,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 app.post("/telegram", (req, res) => {
   if (req.get("x-telegram-bot-api-secret-token") !== webhookSecret()) {

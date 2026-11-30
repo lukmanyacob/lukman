@@ -49,7 +49,8 @@ Rules:
 - If the receipt states tax "included" (e.g. "GST included in total", "SST 6%"), put that tax figure in gst_amount.
 - Use null for any field that is not visible or cannot be read with confidence. Do not guess dates or amounts.
 - Convert dates to YYYY-MM-DD. Receipts from Malaysia, Australia and the UK use day/month order.
-- is_deductible: true for typical business costs (office supplies, software, business travel, fuel, equipment, client meals); false for personal groceries, personal items and household shopping.
+- is_deductible: true for typical business costs (office supplies, software, business travel, fuel, equipment); false for personal groceries, personal items and household shopping. Meals and food are personal (false) unless the user's note says they were for work or business.
+- The user may add a short note with the photo (for example a date, or "kerja" meaning work). Use it to fill in or correct fields that are unclear or missing on the receipt.
 - If the image is not a receipt or invoice, set is_receipt to false and the other fields to null / "Other" / false.`;
 
 const FALLBACK_MODELS = ["gemini-flash-latest", "gemini-3.5-flash", "gemini-flash-lite-latest", "gemini-2.5-flash"];
@@ -97,7 +98,13 @@ async function generateWithFallback(request) {
 let ai;
 function client() {
   // v1beta carries the newest models and the "-latest" aliases; v1 (the SDK default) does not.
-  if (!ai) ai = new GoogleGenAI({ apiKey: config.gemini.apiKey(), apiVersion: "v1beta" });
+  if (!ai) {
+    ai = new GoogleGenAI({
+      apiKey: config.gemini.apiKey(),
+      apiVersion: "v1beta",
+      httpOptions: { timeout: 60_000 },
+    });
+  }
   return ai;
 }
 
@@ -105,12 +112,15 @@ function client() {
  * Extract receipt fields from an image or PDF.
  * @param {Buffer} data  file bytes
  * @param {string} mimeType  e.g. image/jpeg, image/png, image/webp, application/pdf
+ * @param {string} [note]  optional caption the user typed with the photo
  */
-export async function extractReceipt(data, mimeType) {
+export async function extractReceipt(data, mimeType, note) {
   const request = {
     contents: createUserContent([
       createPartFromBase64(data.toString("base64"), mimeType),
-      "Extract the fields from this receipt.",
+      note?.trim()
+        ? `Extract the fields from this receipt.\n\nNote from the user who sent it: ${note.trim()}`
+        : "Extract the fields from this receipt.",
     ]),
     config: {
       systemInstruction: SYSTEM_PROMPT,

@@ -83,6 +83,23 @@ Bot akan sambung ke Telegram secara automatik.
 
 ---
 
+## Tips
+
+- **Tambah nota (caption)** semasa hantar gambar, contohnya `27/11/2026` kalau tarikh pada resit kabur, atau `kerja` untuk perbelanjaan kerja. AI akan guna nota tersebut.
+- **Semak kesihatan bot:** buka `https://NAMA-BOT-AWAK.onrender.com/status`. Jika `pending_messages` lebih dari 0 atau ada `last_error_message`, maksudnya Telegram ada masalah menghantar mesej kepada bot.
+
+## Elak bot "tidur" (disyorkan)
+
+Pakej percuma Render menidurkan bot selepas 15 minit tiada aktiviti. Mesej yang dihantar semasa bot sedang bangun boleh jadi lambat, atau kadang-kadang tersangkut. Untuk mengelakkannya:
+
+1. Daftar percuma di **cron-job.org**
+2. **Create cronjob**:
+   - URL: `https://NAMA-BOT-AWAK.onrender.com/`
+   - Schedule: **every 10 minutes**
+3. Simpan.
+
+Pakej percuma Render memberi 750 jam sebulan, cukup untuk satu bot berjalan 24 jam setiap hari.
+
 ## Perkara biasa yang perlu tahu
 
 - **Bot lambat balas kali pertama?** Pakej percuma Render membuatkan bot "tidur" selepas 15 minit tiada aktiviti. Resit pertama selepas itu ambil masa lebih kurang 1 minit. Selepas itu laju macam biasa.

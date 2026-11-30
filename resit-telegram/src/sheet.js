@@ -24,6 +24,7 @@ export async function saveReceipt(receipt, data, mimeType, filename) {
       },
     }),
     redirect: "follow",
+    signal: AbortSignal.timeout(90_000),
   });
 
   const text = await res.text();
