@@ -234,9 +234,23 @@ function cartoon(){
   h+=`<circle cx="139" cy="66" r="3.2" fill="#1a1020"/><circle cx="161" cy="66" r="3.2" fill="#1a1020"/><path d="M141 82 Q150 89 159 82" stroke="#1a1020" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="131" cy="76" r="4" fill="#ff8a8a" opacity=".35"/><circle cx="169" cy="76" r="4" fill="#ff8a8a" opacity=".35"/>`;
   return h;
 }
+function mannequin(L,W){
+  const sk=SKIN[S.avatar.skin]||SKIN[1],hH=Math.max(10,L.chin[1]-L.headTop[1]),hx=(L.headTop[0]+L.chin[0])/2,hy=(L.headTop[1]+L.chin[1])/2;
+  const sL=L.shoulderL,sR=L.shoulderR,sY=(sL[1]+sR[1])/2,hY=(L.hipL[1]+L.hipR[1])/2,hX=(L.hipL[0]+L.hipR[0])/2,hw=Math.max(20,Math.abs(L.hipR[0]-L.hipL[0]));
+  const aL=L.ankleL,aR=L.ankleR,fY=Math.max(L.feet[1],(aL[1]+aR[1])/2+5),wY=(sY+hY)/2+.2*hH,k=hH,f=n=>n.toFixed(1);
+  const arm=(s0,w,d)=>`<path d="M${f(s0[0]+d*.14*k)} ${f(sY+.12*k)} Q${f((s0[0]+w[0])/2+d*.04*k)} ${f((sY+w[1])/2)} ${f(w[0])} ${f(w[1])}" stroke="${sk}" stroke-width="${f(.3*k)}" stroke-linecap="round" fill="none"/><circle cx="${f(w[0])}" cy="${f(w[1]+.12*k)}" r="${f(.17*k)}" fill="${sk}"/>`;
+  const leg=(x0,a)=>`<path d="M${f(x0)} ${f(hY)} L${f(a[0])} ${f(a[1])}" stroke="${sk}" stroke-width="${f(.42*k)}" stroke-linecap="round"/><ellipse cx="${f(a[0])}" cy="${f(fY-.1*k)}" rx="${f(.3*k)}" ry="${f(.13*k)}" fill="${sk}"/>`;
+  const body=arm(sL,L.wristL,1)+arm(sR,L.wristR,-1)+leg(hX-hw*.24,aL)+leg(hX+hw*.24,aR)
+   +`<rect x="${f(hx-.19*k)}" y="${f(L.chin[1]-.1*k)}" width="${f(.38*k)}" height="${f(sY-L.chin[1]+.25*k)}" fill="${sk}"/>`
+   +`<path d="M${f(sL[0])} ${f(sY+.2*k)} Q${f(sL[0])} ${f(sY-.05*k)} ${f(sL[0]+.3*k)} ${f(sY-.06*k)} L${f(sR[0]-.3*k)} ${f(sY-.06*k)} Q${f(sR[0])} ${f(sY-.05*k)} ${f(sR[0])} ${f(sY+.2*k)} L${f(hX+hw*.43)} ${f(wY)} L${f(L.hipR[0])} ${f(hY)} L${f(L.hipL[0])} ${f(hY)} L${f(hX-hw*.43)} ${f(wY)} Z" fill="var(--base)"/>`
+   +`<path d="M${f(L.hipL[0])} ${f(hY-.3*k)} H${f(L.hipR[0])} L${f(L.hipR[0]+.03*k)} ${f(hY+.95*k)} H${f(hX+.05*k)} L${f(hX)} ${f(hY+.45*k)} L${f(hX-.05*k)} ${f(hY+.95*k)} H${f(L.hipL[0]-.03*k)} Z" fill="var(--base)"/>`;
+  return `<defs><clipPath id="face"><ellipse cx="${f(hx)}" cy="${f(hy+.02*k)}" rx="${f(.4*k)}" ry="${f(.56*k)}"/></clipPath><clipPath id="rs"><rect x="${f(hx)}" y="0" width="${W}" height="600"/></clipPath><g id="mb">${body}</g></defs>
+  <ellipse cx="${f(hX)}" cy="${f(fY+.05*k)}" rx="${f(hw*.95)}" ry="${f(.14*k)}" fill="rgb(0 0 40 / .14)"/><use href="#mb"/><use href="#mb" clip-path="url(#rs)" opacity=".13" style="filter:brightness(0)"/>
+  <image href="${esc(src(S.photo))}" x="0" y="0" width="${W}" height="600" preserveAspectRatio="none" clip-path="url(#face)"/>`;
+}
 function drawAvatar(){
   const svg=$("avatar"),ph=photoOn();let h,L,W=300;
-  if(ph){W=photoW();L=photoLM();h=`<image href="${esc(src(S.photo))}" x="0" y="0" width="${W}" height="600" preserveAspectRatio="none"/>`}
+  if(ph){W=photoW();L=photoLM();h=S.avatar.pmode!=="asal"&&!S.fix?mannequin(L,W):`<image href="${esc(src(S.photo))}" x="0" y="0" width="${W}" height="600" preserveAspectRatio="none"/>`}
   else{L=CLM;h=cartoon()}
   svg.setAttribute("viewBox","0 0 "+W+" 600");
   const BX=boxes(L),fix=S.fix&&ph;
@@ -270,7 +284,9 @@ function drawAvSet(){
   <div class="row"><span>Kepala</span>${HAIR.map(([k,n])=>`<button class="chip ${S.avatar.hair===k?"on":""}" data-act="hair" data-id="${k}">${n}</button>`).join("")}</div>`;
   else if(!S.photo)h+=`<div class="pbox"><b>Upload satu gambar seluruh badan kau</b><ul class="tips"><li>Berdiri tegak menghadap kamera, nampak dari kepala sampai kaki</li><li>Tangan jauh sikit dari badan</li><li>Pakai baju yang simple dan muat badan, latar belakang kosong</li><li>Minta orang tolong ambil, atau guna timer dengan phone paras pinggang</li></ul>
   <label class="btn blue" for="p-photo" style="display:inline-grid;place-items:center">Pilih gambar</label><input type="file" id="p-photo" accept="image/jpeg,image/png,image/webp" hidden><p class="aimsg">${esc(S.aiMsg||"")}</p><p class="hint" style="margin:0">Gambar disimpan secara peribadi. Ia dihantar kepada Claude hanya bila AI padankan badan.</p></div>`;
-  else h+=`<div class="pbox"><p class="aimsg">${esc(S.aiMsg||"Gambar kau dah jadi avatar.")}</p><div class="acts">
+  else h+=`<div class="row"><span>Gaya</span><button class="chip ${S.avatar.pmode!=="asal"?"on":""}" data-act="pm" data-id="patung">Badan patung + muka aku</button><button class="chip ${S.avatar.pmode==="asal"?"on":""}" data-act="pm" data-id="asal">Gambar asal</button></div>
+  ${S.avatar.pmode!=="asal"?`<div class="row"><span>Kulit</span>${SKIN.map((c,i)=>`<button class="sw ${S.avatar.skin===i?"on":""}" style="background:${c}" data-act="skin" data-id="${i}" aria-label="Warna kulit ${i+1}"></button>`).join("")}</div>`:""}
+  <div class="pbox"><p class="aimsg">${esc(S.aiMsg||"Gambar kau dah jadi avatar.")}</p><div class="acts">
   <button class="btn sun" data-act="aiFit" ${S.aiBusy?"disabled":""}>${S.aiBusy?"AI tengah cari badan…":"Padankan dengan AI"}</button>
   <button class="btn" data-act="fix">${S.fix?"Siap betulkan":"Betulkan titik badan"}</button>
   <label class="btn" for="p-photo" style="display:inline-grid;place-items:center">Tukar gambar</label><input type="file" id="p-photo" accept="image/jpeg,image/png,image/webp" hidden>
@@ -432,6 +448,7 @@ const act={
   skin:id=>{S.avatar.skin=+id;saveState();render()},
   hair:id=>{S.avatar.hair=id;saveState();render()},
   avToggle:()=>{S.av=!S.av;drawAvSet()},
+  pm:id=>{S.avatar.pmode=id;saveState();render()},
   avMode:id=>{S.avatar.mode=id;if(id==="kartun")S.fix=false;saveState();render()},
   aiFit:()=>{if(S.photo&&src(S.photo))aiFit(toBlob(S.photo.img))},
   fix:()=>{S.fix=!S.fix;render();if(S.fix&&innerWidth<860)document.querySelector(".stage").scrollIntoView({behavior:"smooth",block:"start"})},
