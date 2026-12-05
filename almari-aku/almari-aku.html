@@ -41,6 +41,11 @@ h1{font:600 clamp(32px,5vw,44px)/1.05 Fredoka,system-ui,sans-serif;letter-spacin
 .btn.redfill{background:var(--coral);border-color:var(--coral);color:#fff}
 .btn:focus-visible,.card:focus-visible,.chip:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .avset{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:10px;padding:10px 12px;background:var(--card);border:1.5px solid var(--line);border-radius:16px;font-size:14px}
+.avset .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;flex-basis:100%}
+.avset .row>span{font-weight:700;min-width:56px}
+.pbox{flex-basis:100%;display:grid;gap:8px;justify-items:start}
+.tips{margin:0;padding-left:20px;color:var(--muted)}
+.aimsg{margin:0;font-weight:600}
 .sw{width:34px;height:34px;border-radius:50%;border:3px solid transparent;outline:1.5px solid var(--line)}
 .sw.on{border-color:var(--blue)}
 .tabs{display:flex;gap:6px;border-bottom:2px solid var(--line);margin-bottom:14px;overflow-x:auto}
@@ -141,11 +146,10 @@ input[type=range]{accent-color:var(--blue);width:100%;height:32px}
 {
 const CATS=[["atasan","Baju"],["bawahan","Seluar/Kain"],["sepasang","Sepasang/Jubah"],["luar","Jaket"],["dalam","Pakaian dalam"],["kasut","Kasut/Stokin"],["kepala","Tudung/Topi"],["aksesori","Aksesori"]];
 const CATN=Object.fromEntries(CATS);
-const BOX={kepala:[95,8,110,130],atasan:[72,110,156,200],luar:[62,104,176,222],sepasang:[70,108,160,436],bawahan:[92,262,116,282],dalam:[104,250,92,80],kasut:[84,520,132,66],aksesori:[206,272,76,96]};
 const ORDER=["dalam","bawahan","atasan","sepasang","luar","kasut","kepala","aksesori"];
 const SKIN=["#f6d3b3","#e8b48c","#c98d63","#9a6542","#6b4429"];
 const HAIR=[["pendek","Rambut pendek"],["panjang","Rambut panjang"],["tudung","Bertudung"],["botak","Botak"]];
-const S={items:{},wearing:{},avatar:{skin:1,hair:"pendek"},tab:"almari",filter:"semua",sel:new Set(),washing:false,ready:false,mode:"",edit:null,confirmDel:false,undo:null,av:false,pending:[]};
+const S={items:{},wearing:{},avatar:{skin:1,hair:"pendek",mode:"kartun"},photo:null,fix:false,aiBusy:false,aiMsg:"",confirmPhoto:false,tab:"almari",filter:"semua",sel:new Set(),washing:false,ready:false,mode:"",edit:null,confirmDel:false,undo:null,av:false,pending:[]};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const src=it=>typeof it?.img==="string"&&/^data:image\/(png|jpeg|webp|svg\+xml)[;,]/.test(it.img)?it.img:"";
@@ -161,6 +165,7 @@ let back=null;const q={};
 function enqueue(k,fn){q[k]=(q[k]||Promise.resolve()).then(fn).catch(e=>{console.warn(e);toast(e&&e.code==="quota_exceeded"?"Storan penuh. Padam beberapa pakaian dulu.":"Tak dapat simpan. Cuba lagi sekejap.")});return q[k]}
 const putItem=(id,it)=>{S.items[id]=it;enqueue(id,()=>back.putItem(id,it))};
 const delItem=id=>{delete S.items[id];enqueue(id,()=>back.delItem(id))};
+const savePhoto=()=>{const o=S.photo?JSON.parse(JSON.stringify(S.photo)):null;enqueue("photo",()=>o?back.putPhoto(o):back.delPhoto())};
 const saveState=()=>{const st={wearing:{...S.wearing},avatar:{...S.avatar}};enqueue("state",()=>back.putState(st))};
 
 function idb(){return new Promise((res,rej)=>{const r=indexedDB.open("almari-aku",1);r.onupgradeneeded=()=>{r.result.createObjectStore("items");r.result.createObjectStore("kv")};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
@@ -171,28 +176,47 @@ async function localBack(){
   keys.forEach((k,i)=>S.items[k]=vals[i]);
   const st=await tx("kv","readonly",s=>s.get("state"));
   if(st){S.wearing=st.wearing||{};S.avatar={...S.avatar,...(st.avatar||{})}}
-  return{putItem:(id,it)=>tx("items","readwrite",s=>s.put(it,id)),delItem:id=>tx("items","readwrite",s=>s.delete(id)),putState:o=>tx("kv","readwrite",s=>s.put(o,"state"))};
+  S.photo=(await tx("kv","readonly",s=>s.get("photo")))||null;
+  return{putPhoto:o=>tx("kv","readwrite",s=>s.put(o,"photo")),delPhoto:()=>tx("kv","readwrite",s=>s.delete("photo")),putItem:(id,it)=>tx("items","readwrite",s=>s.put(it,id)),delItem:id=>tx("items","readwrite",s=>s.delete(id)),putState:o=>tx("kv","readwrite",s=>s.put(o,"state"))};
 }
 async function init(){
   let db=null,user=null,uid=null;
   try{[db,user]=await Promise.all([window.claude?.use?.("db"),window.claude?.use?.("user")]);uid=db&&user?await user.id():null}catch(e){}
   if(db&&uid){
-    const col=db.doc("data/users/"+uid+"/wardrobe").collection("items"),sd=db.doc("data/users/"+uid+"/state");
-    back={putItem:(id,it)=>col.doc(id).set(it),delItem:id=>col.doc(id).delete(),putState:o=>sd.set(o)};
+    const col=db.doc("data/users/"+uid+"/wardrobe").collection("items"),sd=db.doc("data/users/"+uid+"/state"),pd=db.doc("data/users/"+uid+"/photo");
+    back={putPhoto:o=>pd.set(o),delPhoto:()=>pd.delete(),putItem:(id,it)=>col.doc(id).set(it),delItem:id=>col.doc(id).delete(),putState:o=>sd.set(o)};
     S.mode="cloud";
     const timer=setTimeout(()=>{if(!S.ready){S.ready=true;S.slow=true;render()}},10000);
     col.onSnapshot(snap=>{const n={};snap.docs.forEach(d=>n[d.id]={...d.data()});S.items=n;if(!snap.metadata.fromCache){clearTimeout(timer);S.slow=false}S.ready=true;render()},e=>{clearTimeout(timer);S.ready=true;S.slow=true;render()});
     sd.onSnapshot(s=>{if(s.exists){const d=s.data();S.wearing={...(d.wearing||{})};S.avatar={...S.avatar,...(d.avatar||{})}}render()},()=>{});
+    pd.onSnapshot(s=>{S.photo=s.exists?JSON.parse(JSON.stringify(s.data())):null;render()},()=>{});
   }else{
-    try{back=await localBack();S.mode="local"}catch(e){back={putItem:async()=>{},delItem:async()=>{},putState:async()=>{}};S.mode="none"}
+    try{back=await localBack();S.mode="local"}catch(e){back={putItem:async()=>{},delItem:async()=>{},putState:async()=>{},putPhoto:async()=>{},delPhoto:async()=>{}};S.mode="none"}
     S.ready=true;render();
   }
 }
 
 /* ---------- avatar ---------- */
-function drawAvatar(){
+const CLM={headTop:[150,26],chin:[150,102],shoulderL:[92,120],shoulderR:[208,120],hipL:[102,300],hipR:[198,300],wristL:[74,330],wristR:[226,330],ankleL:[122,540],ankleR:[178,540],feet:[150,563]};
+const LMK=[["headTop","Kepala"],["chin","Dagu"],["shoulderL","Bahu"],["shoulderR","Bahu"],["hipL","Pinggul"],["hipR","Pinggul"],["wristL","Tangan"],["wristR","Tangan"],["ankleL","Lali"],["ankleR","Lali"],["feet","Tapak kaki"]];
+const clamp=v=>Math.max(0,Math.min(1,v));
+function boxes(L){
+  const hH=Math.max(10,L.chin[1]-L.headTop[1]),hx=(L.headTop[0]+L.chin[0])/2;
+  const sY=(L.shoulderL[1]+L.shoulderR[1])/2,sX=(L.shoulderL[0]+L.shoulderR[0])/2,sw=Math.max(20,Math.abs(L.shoulderR[0]-L.shoulderL[0]));
+  const hY=(L.hipL[1]+L.hipR[1])/2,hX=(L.hipL[0]+L.hipR[0])/2,hw=Math.max(20,Math.abs(L.hipR[0]-L.hipL[0]));
+  const aY=(L.ankleL[1]+L.ankleR[1])/2,aX=(L.ankleL[0]+L.ankleR[0])/2,aw=Math.abs(L.ankleR[0]-L.ankleL[0]),fY=Math.max(L.feet[1],aY+5);
+  const wr=L.wristR[0]>=L.wristL[0]?L.wristR:L.wristL;
+  const B=(cx,top,w,bot)=>[cx-w/2,top,w,Math.max(10,bot-top)];
+  return{kepala:B(hx,L.headTop[1]-.24*hH,1.45*hH,L.headTop[1]+1.46*hH),atasan:B(sX,sY-.13*hH,1.345*sw,hY+.13*hH),luar:B(sX,sY-.21*hH,1.52*sw,hY+.34*hH),sepasang:B(sX,sY-.16*hH,1.38*sw,aY+.05*hH),bawahan:B(hX,hY-.5*hH,1.21*hw,aY+.05*hH),dalam:B(hX,hY-.66*hH,.96*hw,hY+.39*hH),kasut:B(aX,aY-.26*hH,aw+hH,fY+.3*hH),aksesori:B(wr[0]+.24*hH,wr[1]-.76*hH,hH,wr[1]+.5*hH)};
+}
+const photoOn=()=>S.avatar.mode==="gambar"&&!!S.photo&&!!src(S.photo);
+const photoW=()=>Math.max(150,Math.min(1200,Math.round(600*(S.photo.w||1)/(S.photo.h||2))));
+function guessLM(W){const g={};for(const [n] of LMK){const [x,y]=CLM[n];g[n]=[clamp((W/2+(x-150)*.94)/W),clamp((18+y*.94)/600)]}return g}
+function photoLM(){const W=photoW(),G=guessLM(W),L={};for(const [k] of LMK){const p=S.photo.lm?.[k]||G[k];L[k]=[p[0]*W,p[1]*600]}return L}
+function cartoon(){
+  let h="";
   const sk=SKIN[S.avatar.skin]||SKIN[1],hair=S.avatar.hair,hc="#2b1a10";
-  let h=`<defs><clipPath id="rside"><rect x="150" y="0" width="150" height="600"/></clipPath>
+  h=`<defs><clipPath id="rside"><rect x="150" y="0" width="150" height="600"/></clipPath>
   <g id="bd"><path d="M98 128 Q78 200 74 322" stroke="${sk}" stroke-width="24" stroke-linecap="round" fill="none"/><path d="M202 128 Q222 200 226 322" stroke="${sk}" stroke-width="24" stroke-linecap="round" fill="none"/>
   <circle cx="74" cy="330" r="13" fill="${sk}"/><circle cx="226" cy="330" r="13" fill="${sk}"/>
   <path d="M126 296 L122 540" stroke="${sk}" stroke-width="36" stroke-linecap="round"/><path d="M174 296 L178 540" stroke="${sk}" stroke-width="36" stroke-linecap="round"/>
@@ -208,19 +232,89 @@ function drawAvatar(){
   if(hair==="panjang")h+=`<path d="M117 58 Q118 24 150 24 Q184 24 183 58 Q166 40 140 44 Q126 46 117 58 Z" fill="${hc}"/>`;
   if(hair==="tudung")h+=`<path d="M150 16 Q198 18 194 80 Q198 118 222 150 Q150 194 78 150 Q102 118 106 80 Q102 18 150 16 Z" fill="#e7a3b4"/><path d="M150 16 Q198 18 194 80 Q198 118 222 150 Q186 172 150 176 Z" fill="#000" opacity=".08"/><ellipse cx="150" cy="70" rx="24" ry="30" fill="${sk}"/>`;
   h+=`<circle cx="139" cy="66" r="3.2" fill="#1a1020"/><circle cx="161" cy="66" r="3.2" fill="#1a1020"/><path d="M141 82 Q150 89 159 82" stroke="#1a1020" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="131" cy="76" r="4" fill="#ff8a8a" opacity=".35"/><circle cx="169" cy="76" r="4" fill="#ff8a8a" opacity=".35"/>`;
+  return h;
+}
+function drawAvatar(){
+  const svg=$("avatar"),ph=photoOn();let h,L,W=300;
+  if(ph){W=photoW();L=photoLM();h=`<image href="${esc(src(S.photo))}" x="0" y="0" width="${W}" height="600" preserveAspectRatio="none"/>`}
+  else{L=CLM;h=cartoon()}
+  svg.setAttribute("viewBox","0 0 "+W+" 600");
+  const BX=boxes(L),fix=S.fix&&ph;
+  h+=`<g opacity="${fix?.45:1}">`;
   for(const c of ORDER){const id=S.wearing[c],it=S.items[id];if(!it||!src(it))continue;
-    const [x,y,w,hh]=BOX[c],a=it.adj||{},s=a.s||1,W=w*s,H=hh*s,X=x+w/2-W/2+(a.x||0),Y=y+hh/2-H/2+(a.y||0);
-    h+=`<image href="${esc(src(it))}" x="${X}" y="${Y}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid meet"/>`}
-  $("avatar").innerHTML=h;
+    const [x,y,w,hh]=BX[c],a=it.adj||{},s=a.s||1,Wd=w*s,H=hh*s,X=x+w/2-Wd/2+(a.x||0),Y=y+hh/2-H/2+(a.y||0);
+    h+=`<image href="${esc(src(it))}" x="${X}" y="${Y}" width="${Wd}" height="${H}" preserveAspectRatio="xMidYMid meet"/>`}
+  h+="</g>";
+  if(fix)for(const [k,n] of LMK){const [x,y]=L[k],right=x>W*.7;
+    h+=`<g data-lm="${k}" style="cursor:grab"><circle cx="${x}" cy="${y}" r="20" fill="transparent"/><circle cx="${x}" cy="${y}" r="7" fill="#ffc23d" stroke="#10183a" stroke-width="2.5"/><text x="${right?x-11:x+11}" y="${y+4}" text-anchor="${right?"end":"start"}" font-size="13" font-weight="700" fill="#10183a" style="paint-order:stroke;stroke:#fff;stroke-width:4px">${n}</text></g>`}
+  svg.style.touchAction=fix?"none":"";
+  svg.innerHTML=h;
   const w=ORDER.map(c=>S.items[S.wearing[c]]).filter(Boolean);
-  $("wearing").textContent=w.length?"Sedang pakai: "+w.map(it=>it.name||CATN[it.cat]).join(", "):"Belum pakai apa-apa. Tekan pakaian dalam almari untuk cuba.";
+  $("wearing").textContent=fix?"Seret titik kuning ke tempat yang betul pada badan kau. Pakaian akan ikut.":w.length?"Sedang pakai: "+w.map(it=>it.name||CATN[it.cat]).join(", "):"Belum pakai apa-apa. Tekan pakaian dalam almari untuk cuba.";
   $("btn-done").disabled=!w.length;
+}
+{
+  const sv=$("avatar");let drag=null;
+  sv.addEventListener("pointerdown",e=>{const g=e.target.closest("[data-lm]");if(!g||!S.fix||!photoOn())return;drag=g.dataset.lm;try{sv.setPointerCapture(e.pointerId)}catch(err){}e.preventDefault()});
+  sv.addEventListener("pointermove",e=>{if(!drag)return;const m=sv.getScreenCTM();if(!m)return;const pt=sv.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const p=pt.matrixTransform(m.inverse()),W=photoW();
+    S.photo={...S.photo,lm:{...guessLM(W),...(S.photo.lm||{}),[drag]:[clamp(p.x/W),clamp(p.y/600)]}};drawAvatar()});
+  const end=()=>{if(drag){drag=null;savePhoto()}};
+  sv.addEventListener("pointerup",end);sv.addEventListener("pointercancel",end);
 }
 function drawAvSet(){
   $("avset").hidden=!S.av;$("btn-av").setAttribute("aria-expanded",S.av);
   if(!S.av)return;
-  $("avset").innerHTML=`<span>Kulit</span>${SKIN.map((c,i)=>`<button class="sw ${S.avatar.skin===i?"on":""}" style="background:${c}" data-act="skin" data-id="${i}" aria-label="Warna kulit ${i+1}"></button>`).join("")}
-  <span style="margin-left:6px">Kepala</span>${HAIR.map(([k,n])=>`<button class="chip ${S.avatar.hair===k?"on":""}" data-act="hair" data-id="${k}">${n}</button>`).join("")}`;
+  const mode=S.avatar.mode||"kartun";
+  let h=`<div class="row"><span>Avatar</span><button class="chip ${mode==="kartun"?"on":""}" data-act="avMode" data-id="kartun">Kartun</button><button class="chip ${mode==="gambar"?"on":""}" data-act="avMode" data-id="gambar">Gambar aku</button></div>`;
+  if(mode==="kartun")h+=`<div class="row"><span>Kulit</span>${SKIN.map((c,i)=>`<button class="sw ${S.avatar.skin===i?"on":""}" style="background:${c}" data-act="skin" data-id="${i}" aria-label="Warna kulit ${i+1}"></button>`).join("")}</div>
+  <div class="row"><span>Kepala</span>${HAIR.map(([k,n])=>`<button class="chip ${S.avatar.hair===k?"on":""}" data-act="hair" data-id="${k}">${n}</button>`).join("")}</div>`;
+  else if(!S.photo)h+=`<div class="pbox"><b>Upload satu gambar seluruh badan kau</b><ul class="tips"><li>Berdiri tegak menghadap kamera, nampak dari kepala sampai kaki</li><li>Tangan jauh sikit dari badan</li><li>Pakai baju yang simple dan muat badan, latar belakang kosong</li><li>Minta orang tolong ambil, atau guna timer dengan phone paras pinggang</li></ul>
+  <label class="btn blue" for="p-photo" style="display:inline-grid;place-items:center">Pilih gambar</label><input type="file" id="p-photo" accept="image/jpeg,image/png,image/webp" hidden><p class="aimsg">${esc(S.aiMsg||"")}</p><p class="hint" style="margin:0">Gambar disimpan secara peribadi. Ia dihantar kepada Claude hanya bila AI padankan badan.</p></div>`;
+  else h+=`<div class="pbox"><p class="aimsg">${esc(S.aiMsg||"Gambar kau dah jadi avatar.")}</p><div class="acts">
+  <button class="btn sun" data-act="aiFit" ${S.aiBusy?"disabled":""}>${S.aiBusy?"AI tengah cari badan…":"Padankan dengan AI"}</button>
+  <button class="btn" data-act="fix">${S.fix?"Siap betulkan":"Betulkan titik badan"}</button>
+  <label class="btn" for="p-photo" style="display:inline-grid;place-items:center">Tukar gambar</label><input type="file" id="p-photo" accept="image/jpeg,image/png,image/webp" hidden>
+  ${S.confirmPhoto?`<button class="btn redfill" data-act="delPhotoYes">Ya, padam gambar</button><button class="btn" data-act="delPhotoNo">Batal</button>`:`<button class="btn red" data-act="delPhoto">Padam gambar</button>`}</div></div>`;
+  $("avset").innerHTML=h;
+  const pi=$("p-photo");if(pi)pi.addEventListener("change",()=>{if(pi.files[0])handlePhoto(pi.files[0])});
+}
+async function handlePhoto(file){
+  S.aiMsg="Memproses gambar…";S.fix=false;drawAvSet();
+  try{const img=await processPhoto(file,false,900);const [w,h]=processPhoto.dims;S.photo={img,w,h,lm:null};S.avatar.mode="gambar";savePhoto();saveState();render();aiFit(file)}
+  catch(e){S.aiMsg="Gambar tak dapat dibaca. Cuba gambar lain (JPG atau PNG).";drawAvSet()}
+}
+function toBlob(u){const [m,b]=u.split(",");const t=(m.match(/data:([^;]+)/)||[])[1]||"image/jpeg";const bin=atob(b);const a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type:t})}
+const AI_PROMPT=`This is a full-body photo of a person standing, uploaded to a personal virtual-wardrobe app. Clothing photos will be overlaid on the body, so I need body landmark positions.
+Reply with ONLY one JSON object. Every point is [x, y] as fractions of the image width and height (0 to 1, origin top-left). "L" means the left side of the IMAGE, "R" the right side of the image.
+{"ok": true,
+ "headTop": top of the head (or of the hair/headscarf),
+ "chin": bottom of the chin,
+ "shoulderL", "shoulderR": outer edges of the shoulders,
+ "hipL", "hipR": outer edges of the hips at their widest,
+ "wristL", "wristR": the wrists,
+ "ankleL", "ankleR": the ankles,
+ "feet": lowest point of the feet}
+Example: {"ok":true,"headTop":[0.5,0.04],"chin":[0.5,0.15],"shoulderL":[0.38,0.2],"shoulderR":[0.62,0.2],"hipL":[0.4,0.5],"hipR":[0.6,0.5],"wristL":[0.33,0.52],"wristR":[0.67,0.52],"ankleL":[0.45,0.92],"ankleR":[0.55,0.92],"feet":[0.5,0.96]}
+If the photo does not show one person's whole body from head to feet, reply {"ok": false, "reason": "<one short sentence in casual Malay saying what is missing>"}.`;
+async function aiFit(blob){
+  if(S.aiBusy)return;
+  const sample=await window.claude?.use?.("sample");
+  if(!sample){S.aiMsg="AI tak tersedia di sini. Tekan “Betulkan titik badan” dan seret titik kuning sendiri.";S.fix=true;render();return}
+  S.aiBusy=true;S.aiMsg="AI tengah cari kepala, bahu, pinggul dan kaki kau. Biasanya 10 hingga 60 saat…";drawAvSet();
+  try{
+    const r=await sample.json(AI_PROMPT,{images:[blob]});
+    if(!r||r.ok===false){S.aiMsg=(r&&r.reason?String(r.reason).slice(0,160)+" ":"")+"Cuba gambar lain, atau seret titik kuning sendiri.";S.fix=true}
+    else{
+      const lm={};for(const [k] of LMK){const p=r[k];if(!Array.isArray(p)||!isFinite(+p[0])||!isFinite(+p[1])||+p[0]>1.5||+p[1]>1.5)throw{code:"bad"};lm[k]=[clamp(+p[0]),clamp(+p[1])]}
+      for(const [a,b] of [["shoulderL","shoulderR"],["hipL","hipR"],["wristL","wristR"],["ankleL","ankleR"]])if(lm[a][0]>lm[b][0])[lm[a],lm[b]]=[lm[b],lm[a]];
+      S.photo={...S.photo,lm};savePhoto();S.fix=false;
+      S.aiMsg="Siap! Pakaian sekarang ikut badan kau. Kalau ada yang lari, tekan “Betulkan titik badan”.";
+    }
+  }catch(e){
+    const c=e&&e.code;
+    S.aiMsg=c==="not_granted"||c==="sampling_disabled"?"AI tak dibenarkan. Tak apa, seret titik kuning sendiri.":c==="rate_limited"?"Had penggunaan Claude dah sampai. Cuba lagi nanti, atau seret titik kuning sendiri.":c==="image_rejected"||c==="images_unavailable"?"AI tak dapat baca gambar ni. Seret titik kuning sendiri.":"AI tak berjaya kali ni. Tekan “Padankan dengan AI” sekali lagi, atau seret titik kuning sendiri.";
+    S.fix=true;
+  }finally{S.aiBusy=false;render()}
 }
 
 /* ---------- panel ---------- */
@@ -338,6 +432,12 @@ const act={
   skin:id=>{S.avatar.skin=+id;saveState();render()},
   hair:id=>{S.avatar.hair=id;saveState();render()},
   avToggle:()=>{S.av=!S.av;drawAvSet()},
+  avMode:id=>{S.avatar.mode=id;if(id==="kartun")S.fix=false;saveState();render()},
+  aiFit:()=>{if(S.photo&&src(S.photo))aiFit(toBlob(S.photo.img))},
+  fix:()=>{S.fix=!S.fix;render();if(S.fix&&innerWidth<860)document.querySelector(".stage").scrollIntoView({behavior:"smooth",block:"start"})},
+  delPhoto:()=>{S.confirmPhoto=true;drawAvSet()},
+  delPhotoNo:()=>{S.confirmPhoto=false;drawAvSet()},
+  delPhotoYes:()=>{S.photo=null;S.confirmPhoto=false;S.fix=false;S.aiMsg="";S.avatar.mode="kartun";savePhoto();saveState();render();toast("Gambar kau dipadam. Avatar kembali kartun.")},
   sample:()=>{const t=Date.now();SAMPLES.forEach(([n,c,svg],i)=>putItem(newId(),{name:n+" (contoh)",cat:c,img:"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg),status:"bersih",wears:0,last:"",adj:{s:1,x:0,y:0},created:t+i}));render();toast("Contoh ditambah. Padam bila dah ada pakaian sendiri.")}
 };
 document.addEventListener("click",e=>{const t=e.target.closest("[data-act]");if(t&&act[t.dataset.act]){e.stopPropagation();act[t.dataset.act](t.dataset.id,t,e)}});
@@ -362,14 +462,15 @@ function cutBg(ctx,w,h){
   ctx.putImageData(im,0,0);
   return x1>x0&&y1>y0&&(x1-x0)*(y1-y0)>w*h*.03?[x0,y0,x1-x0+1,y1-y0+1]:null;
 }
-async function processPhoto(file,bg){
-  const im=await loadImg(file);let max=560,out="";
+async function processPhoto(file,bg,max=560){
+  const im=await loadImg(file);let out="";
   for(let k=0;k<5;k++){
     const sc=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight)),w=Math.round(im.naturalWidth*sc),h=Math.round(im.naturalHeight*sc);
     let c=document.createElement("canvas");c.width=w;c.height=h;const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(im,0,0,w,h);
     if(bg){const box=cutBg(ctx,w,h);if(box){const c2=document.createElement("canvas");c2.width=box[2];c2.height=box[3];c2.getContext("2d").drawImage(c,box[0],box[1],box[2],box[3],0,0,box[2],box[3]);c=c2}
       out=c.toDataURL("image/webp",.8);if(!out.startsWith("data:image/webp"))out=c.toDataURL("image/png")}
     else{const c2=document.createElement("canvas");c2.width=w;c2.height=h;const x2=c2.getContext("2d");x2.fillStyle="#fff";x2.fillRect(0,0,w,h);x2.drawImage(c,0,0);out=c2.toDataURL("image/jpeg",.78)}
+    processPhoto.dims=[c.width,c.height];
     if(out.length<190000)return out;max=Math.round(max*.72);
   }
   return out;
