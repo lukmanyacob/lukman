@@ -53,8 +53,12 @@ h1{font:600 clamp(32px,5vw,44px)/1.05 Fredoka,system-ui,sans-serif;letter-spacin
 .card:hover{transform:translateY(-2px)}
 .card.on{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue)}
 .card.sel{border-color:var(--coral);box-shadow:0 0 0 2px var(--coral)}
-.ph{aspect-ratio:1;border-radius:12px;background:var(--tile);display:grid;place-items:center;overflow:hidden}
-.ph img{width:88%;height:88%;object-fit:contain}
+.ph{aspect-ratio:1;border-radius:12px;background:#f3f3f1;display:grid;place-items:center;overflow:hidden}
+.ph img{width:100%;height:100%;object-fit:contain}
+.big{background:#f3f3f1;border-radius:16px;margin-top:12px;display:grid;justify-items:center;gap:8px;padding:8px;color:#333}
+.big img{width:100%;max-width:440px;aspect-ratio:1;object-fit:contain}
+.big .chip{background:#fff;color:#10183a}
+.big .chip.on{background:#10183a;color:#fff}
 .nm{font-weight:700;margin-top:6px;line-height:1.25;overflow-wrap:anywhere}
 .mt{font-size:13px;color:var(--muted)}
 .tag{position:absolute;top:12px;left:12px;background:var(--blue);color:#fff;font-size:13px;font-weight:700;border-radius:99px;padding:1px 9px}
@@ -108,7 +112,7 @@ input[type=text],select{border:1.5px solid var(--line);background:var(--bg);bord
 @media(min-width:860px){.ov{align-items:center;justify-items:end;padding:24px max(4vw,24px);background:rgb(5 10 30 / .2)}}
 .sheet{background:var(--card);width:min(560px,100%);max-height:62svh;overflow:auto;border-radius:24px 24px 0 0;padding:18px max(18px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px))}
 @media(min-width:860px){.sheet{border-radius:24px;max-height:86svh}}
-.sheet .top{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:12px;align-items:start}
+.sheet .top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start}
 .sheet .ph{width:96px}
 .sheet h3{font:600 22px Fredoka,system-ui,sans-serif;margin:0}
 .sheet .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:14px}
@@ -155,7 +159,7 @@ input[type=text],select{border:1.5px solid var(--line);background:var(--bg);bord
 const CATS=[["atasan","Baju"],["bawahan","Seluar/Kain"],["sepasang","Sepasang/Jubah"],["luar","Jaket"],["dalam","Pakaian dalam"],["kasut","Kasut/Stokin"],["kepala","Tudung/Topi"],["aksesori","Aksesori"]];
 const CATN=Object.fromEntries(CATS);
 const ORDER=["dalam","bawahan","atasan","sepasang","luar","kasut","kepala","aksesori"];
-const S={items:{},wearing:{},tab:"harini",occ:"kelas",wx:"panas",note:"",today:null,looks:[],prefs:{likes:[],dislikes:[]},styBusy:false,styMsg:"",review:null,addMode:"satu",aiOK:null,filter:"semua",sel:new Set(),washing:false,ready:false,mode:"",edit:null,confirmDel:false,undo:null,av:false,pending:[]};
+const S={items:{},wearing:{},tab:"harini",backs:{},side:"depan",occ:"kelas",wx:"panas",note:"",today:null,looks:[],prefs:{likes:[],dislikes:[]},styBusy:false,styMsg:"",review:null,addMode:"satu",aiOK:null,filter:"semua",sel:new Set(),washing:false,ready:false,mode:"",edit:null,confirmDel:false,undo:null,av:false,pending:[]};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const src=it=>typeof it?.img==="string"&&/^data:image\/(png|jpeg|webp|svg\+xml)[;,]/.test(it.img)?it.img:"";
@@ -170,7 +174,8 @@ const list=st=>Object.entries(S.items).filter(([,it])=>it.status===st).sort((a,b
 let back=null;const q={};
 function enqueue(k,fn){q[k]=(q[k]||Promise.resolve()).then(fn).catch(e=>{console.warn(e);toast(e&&e.code==="quota_exceeded"?"Storan penuh. Padam beberapa pakaian dulu.":"Tak dapat simpan. Cuba lagi sekejap.")});return q[k]}
 const putItem=(id,it)=>{S.items[id]=it;enqueue(id,()=>back.putItem(id,it))};
-const delItem=id=>{delete S.items[id];enqueue(id,()=>back.delItem(id))};
+const delItem=id=>{const hb=S.items[id]?.hasBack;delete S.items[id];delete S.backs[id];enqueue(id,()=>back.delItem(id));if(hb)enqueue("b"+id,()=>back.delBack(id))};
+const putBackImg=(id,img)=>{S.backs[id]=img;enqueue("b"+id,()=>back.putBack(id,img))};
 const saveKV=n=>{const o=JSON.parse(JSON.stringify(n==="looks"?{list:S.looks}:S[n]||{}));enqueue(n,()=>back.putKV(n,o))};
 const applyKV=(n,d)=>{if(n==="today")S.today=d||null;else if(n==="looks")S.looks=Array.isArray(d?.list)?d.list:[];else if(n==="prefs")S.prefs={likes:[],dislikes:[],...(d||{})}};
 const saveState=()=>{const st={wearing:{...S.wearing}};enqueue("state",()=>back.putState(st))};
@@ -184,14 +189,15 @@ async function localBack(){
   const st=await tx("kv","readonly",s=>s.get("state"));
   if(st){S.wearing=st.wearing||{}}
   for(const n of ["today","looks","prefs"])applyKV(n,await tx("kv","readonly",s=>s.get(n)));
-  return{putKV:(n,o)=>tx("kv","readwrite",s=>s.put(o,n)),putPhoto:o=>tx("kv","readwrite",s=>s.put(o,"photo")),delPhoto:()=>tx("kv","readwrite",s=>s.delete("photo")),putItem:(id,it)=>tx("items","readwrite",s=>s.put(it,id)),delItem:id=>tx("items","readwrite",s=>s.delete(id)),putState:o=>tx("kv","readwrite",s=>s.put(o,"state"))};
+  return{putBack:(id,img)=>tx("kv","readwrite",s=>s.put({img},"back:"+id)),getBack:async id=>(await tx("kv","readonly",s=>s.get("back:"+id)))?.img||null,delBack:id=>tx("kv","readwrite",s=>s.delete("back:"+id)),putKV:(n,o)=>tx("kv","readwrite",s=>s.put(o,n)),putPhoto:o=>tx("kv","readwrite",s=>s.put(o,"photo")),delPhoto:()=>tx("kv","readwrite",s=>s.delete("photo")),putItem:(id,it)=>tx("items","readwrite",s=>s.put(it,id)),delItem:id=>tx("items","readwrite",s=>s.delete(id)),putState:o=>tx("kv","readwrite",s=>s.put(o,"state"))};
 }
 async function init(){
   let db=null,user=null,uid=null;
   try{[db,user]=await Promise.all([window.claude?.use?.("db"),window.claude?.use?.("user")]);uid=db&&user?await user.id():null}catch(e){}
   if(db&&uid){
     const col=db.doc("data/users/"+uid+"/wardrobe").collection("items"),sd=db.doc("data/users/"+uid+"/state"),pd=db.doc("data/users/"+uid+"/photo");
-    back={putKV:(n,o)=>db.doc("data/users/"+uid+"/"+n).set(o),putPhoto:o=>pd.set(o),delPhoto:()=>pd.delete(),putItem:(id,it)=>col.doc(id).set(it),delItem:id=>col.doc(id).delete(),putState:o=>sd.set(o)};
+    const bc=db.doc("data/users/"+uid+"/wardrobe").collection("backs");
+    back={putBack:(id,img)=>bc.doc(id).set({img}),getBack:async id=>{const x=await bc.doc(id).get();return x.exists?x.data().img:null},delBack:id=>bc.doc(id).delete(),putKV:(n,o)=>db.doc("data/users/"+uid+"/"+n).set(o),putPhoto:o=>pd.set(o),delPhoto:()=>pd.delete(),putItem:(id,it)=>col.doc(id).set(it),delItem:id=>col.doc(id).delete(),putState:o=>sd.set(o)};
     S.mode="cloud";
     const timer=setTimeout(()=>{if(!S.ready){S.ready=true;S.slow=true;render()}},10000);
     col.onSnapshot(snap=>{const n={};snap.docs.forEach(d=>n[d.id]={...d.data()});S.items=n;if(!snap.metadata.fromCache){clearTimeout(timer);S.slow=false}S.ready=true;render()},e=>{clearTimeout(timer);S.ready=true;S.slow=true;render()});
@@ -199,7 +205,7 @@ async function init(){
     for(const n of ["today","looks","prefs"])db.doc("data/users/"+uid+"/"+n).onSnapshot(s=>{applyKV(n,s.exists?JSON.parse(JSON.stringify(s.data())):null);panel()},()=>{});
     enqueue("photo",()=>back.delPhoto());
   }else{
-    try{back=await localBack();S.mode="local";enqueue("photo",()=>back.delPhoto())}catch(e){back={putItem:async()=>{},delItem:async()=>{},putState:async()=>{},putPhoto:async()=>{},delPhoto:async()=>{},putKV:async()=>{}};S.mode="none"}
+    try{back=await localBack();S.mode="local";enqueue("photo",()=>back.delPhoto())}catch(e){back={putItem:async()=>{},delItem:async()=>{},putState:async()=>{},putPhoto:async()=>{},delPhoto:async()=>{},putKV:async()=>{},putBack:async()=>{},getBack:async()=>null,delBack:async()=>{}};S.mode="none"}
     S.ready=true;render();
   }
 }
@@ -221,7 +227,7 @@ function card(id,it,mode){
   <div class="ph"><img src="${esc(src(it))}" alt=""></div>
   ${mode==="almari"&&on?`<span class="tag">Dipakai</span>`:""}${mode==="bakul"?`<span class="tick">${sel?"✓":""}</span>`:""}
   <div class="nm">${esc(it.name||CATN[it.cat]||"Pakaian")}</div>
-  <div class="mt">${esc(CATN[it.cat]||"")} · ${it.wears?it.wears+"x":"0x"}</div><div class="mt">${esc(ago(it.last))}</div>
+  <div class="mt">${esc(CATN[it.cat]||"")} · ${it.wears?it.wears+"x":"0x"}${it.hasBack?" · 2 sisi":""}</div><div class="mt">${esc(ago(it.last))}</div>
   <button class="more" data-act="edit" data-id="${esc(id)}" aria-label="Ubah ${esc(it.name||"")}">⋯</button></div>`;
 }
 const WASHER=`<svg viewBox="0 0 120 132" aria-hidden="true"><rect x="8" y="4" width="104" height="124" rx="14" fill="var(--card)" stroke="var(--ink)" stroke-width="3"/><path d="M8 30h104" stroke="var(--ink)" stroke-width="3"/><circle cx="24" cy="17" r="5" fill="var(--coral)"/><circle cx="40" cy="17" r="5" fill="var(--sun)"/><rect x="66" y="12" width="34" height="10" rx="5" fill="var(--tile)" stroke="var(--ink)" stroke-width="2"/>
@@ -252,10 +258,11 @@ function panel(){
     h=`${ai?`<div class="chips"><button class="chip ${!mg?"on":""}" data-act="addMode" data-id="satu">Satu gambar, satu pakaian</button><button class="chip ${mg?"on":""}" data-act="addMode" data-id="magic">Magic: banyak pakaian dalam satu gambar</button></div>`:""}
     ${mg?`<p class="hint" style="margin:0 0 12px">Snap longgokan baju atas katil, rak, atau selfie seluruh badan. AI akan kenal setiap pakaian, potong gambar satu-satu, dan kau semak sebelum simpan.</p>`:""}
     <form class="add" id="addf"><div class="drop"><label for="f-photo" style="justify-items:center">Gambar pakaian<span class="hint">Boleh pilih banyak gambar sekali gus, atau snap guna kamera.</span></label><input type="file" id="f-photo" accept="image/*" multiple style="margin-top:8px;max-width:100%"><div class="thumbs" id="thumbs"></div></div>
-    ${mg?"":`<label for="f-name">Nama<input type="text" id="f-name" placeholder="cth. Baju-T hitam Uniqlo" autocomplete="off"><span class="hint">Kalau tambah banyak gambar, semua guna nama ni + nombor. Boleh tukar kemudian.</span></label>
+    ${mg?"":`<label for="f-back">Gambar belakang <span class="hint">(tak wajib, bila tambah satu pakaian sahaja)</span><input type="file" id="f-back" accept="image/*" style="max-width:100%"></label>
+    <label for="f-name">Nama<input type="text" id="f-name" placeholder="cth. Baju-T hitam Uniqlo" autocomplete="off"><span class="hint">Kalau tambah banyak gambar, semua guna nama ni + nombor. Boleh tukar kemudian.</span></label>
     <label for="f-cat">Kategori<select id="f-cat">${ai?`<option value="auto">Biar AI teka</option>`:""}${CATS.map(([k,n])=>`<option value="${k}">${n}</option>`).join("")}</select></label>
     ${ai?`<label class="check" for="f-ai"><input type="checkbox" id="f-ai" checked><span>AI namakan dan tag pakaian<br><span class="hint">AI tengok gambar dan isi nama, warna dan gaya. Nama yang kau taip tetap digunakan.</span></span></label>`:""}`}
-    <label class="check" for="f-bg"><input type="checkbox" id="f-bg" checked><span>Buang latar belakang<br><span class="hint">Sesuai bila gambar diambil atas latar satu warna. Matikan kalau pakaian jadi berlubang.</span></span></label>
+    <label class="check" for="f-bg"><input type="checkbox" id="f-bg" checked><span>Kemaskan gambar (buang latar dan hanger)<br><span class="hint">Gambar jadi macam gambar produk: baju di tengah atas latar bersih. Matikan kalau baju jadi berlubang.</span></span></label>
     <button class="btn blue" type="submit" id="f-go">${mg?"Kenal pasti pakaian dengan AI":"Simpan dalam almari"}</button><p class="hint" id="f-msg" style="margin:0"></p></form>`;
   }
   $("panel").innerHTML=h;
@@ -267,12 +274,19 @@ function sheet(){
   if(!it){$("sheet").innerHTML="";return}
   const on=wornIds().includes(id),a=it.adj||{};
   $("sheet").innerHTML=`<div class="ov" data-act="closeOv"><div class="sheet" role="dialog" aria-modal="true" aria-label="Ubah pakaian">
-  <div class="top"><div class="ph"><img src="${esc(src(it))}" alt=""></div><div><h3>${esc(it.name||CATN[it.cat])}</h3><div class="mt">${it.status==="kotor"?"Dalam bakul":"Bersih, dalam almari"} · ${it.wears||0}x dipakai</div><div class="mt">${esc(ago(it.last))}</div>${it.colour||(it.tags||[]).length?`<div class="mt">AI: ${esc([it.colour,...(it.tags||[])].filter(Boolean).join(" · "))}</div>`:""}</div><button class="btn" data-act="close" aria-label="Tutup">Tutup</button></div>
+  <div class="top"><div><h3>${esc(it.name||CATN[it.cat])}</h3><div class="mt">${it.status==="kotor"?"Dalam bakul":"Bersih, dalam almari"} · ${it.wears||0}x dipakai</div><div class="mt">${esc(ago(it.last))}</div>${it.colour||(it.tags||[]).length?`<div class="mt">AI: ${esc([it.colour,...(it.tags||[])].filter(Boolean).join(" · "))}</div>`:""}</div><button class="btn" data-act="close" aria-label="Tutup">Tutup</button></div>
+  <div class="big">${S.side==="belakang"&&it.hasBack?(S.backs[id]?`<img src="${esc(S.backs[id])}" alt="Belakang">`:`<p class="hint">Memuatkan gambar belakang…</p>`):`<img src="${esc(src(it))}" alt="Depan">`}
+  <div class="chips" style="margin:0">${it.hasBack?`<button class="chip ${S.side!=="belakang"?"on":""}" data-act="side" data-id="depan">Depan</button><button class="chip ${S.side==="belakang"?"on":""}" data-act="side" data-id="belakang">Belakang</button>`:""}
+  <label class="chip" for="e-back" style="display:inline-grid;place-items:center">${it.hasBack?"Tukar gambar belakang":"+ Tambah gambar belakang"}</label><input type="file" id="e-back" accept="image/*" hidden></div><p class="hint" id="e-msg" style="margin:0"></p></div>
   <div class="grid2"><label for="e-name">Nama<input type="text" id="e-name" value="${esc(it.name||"")}"></label><label for="e-cat">Kategori<select id="e-cat">${CATS.map(([k,n])=>`<option value="${k}" ${it.cat===k?"selected":""}>${n}</option>`).join("")}</select></label></div>
   <div class="acts" style="margin-top:14px">
   ${it.status==="bersih"?`<button class="btn blue" data-act="wear" data-id="${esc(id)}">${on?"Buang dari pilihan hari ni":"Pakai hari ni"}</button><button class="btn" data-act="toBasket">Masuk bakul</button>`:`<button class="btn blue" data-act="toClean">Dah basuh</button>`}
   ${S.aiOK!==false&&/^data:image\/(jpeg|png|webp)/.test(src(it))?`<button class="btn" data-act="aiTag" ${S.tagBusy?"disabled":""}>${S.tagBusy?"AI tengah tengok…":"Tag dengan AI"}</button>`:""}
   ${S.confirmDel?`<button class="btn redfill" data-act="delYes">Ya, padam</button><button class="btn" data-act="delNo">Batal</button>`:`<button class="btn red" data-act="del">Padam</button>`}</div></div></div>`;
+  if(S.side==="belakang"&&it.hasBack&&!S.backs[id])back.getBack(id).then(img=>{if(img){S.backs[id]=img;if(S.edit===id)sheet()}}).catch(()=>{});
+  $("e-back").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;$("e-msg").textContent="Kemaskan gambar belakang…";
+    let box=null;const sm=S.aiOK!==false?await getSample():null;if(sm){try{box=parseBox((await sm.json(TAG_PROMPT,{images:[f]}))?.box)}catch(e2){}}
+    try{const img=await makeStudio(f,true,box);putBackImg(id,img);putItem(id,{...S.items[id],hasBack:true});S.side="belakang";sheet()}catch(e2){$("e-msg").textContent="Gambar tak dapat dibaca."}});
   $("e-name").addEventListener("change",e=>{putItem(id,{...S.items[id],name:e.target.value.trim().slice(0,60)});render()});
   $("e-cat").addEventListener("change",e=>{const old=S.items[id].cat;if(S.wearing[old]===id){delete S.wearing[old];saveState()}putItem(id,{...S.items[id],cat:e.target.value});render()});
 }
@@ -296,7 +310,8 @@ const act={
   sel:id=>{S.sel.has(id)?S.sel.delete(id):S.sel.add(id);panel()},
   selAll:()=>{S.sel=new Set(list("kotor").map(([k])=>k));panel()},
   selNone:()=>{S.sel.clear();panel()},
-  edit:id=>{S.edit=id;S.confirmDel=false;sheet()},
+  edit:id=>{S.edit=id;S.confirmDel=false;S.side="depan";sheet()},
+  side:id=>{S.side=id;sheet()},
   close:()=>{S.edit=null;sheet()},
   closeOv:(id,t,e)=>{if(e.target===t)act.close()},
   rand:()=>{
@@ -337,8 +352,8 @@ const WX=[["panas","Panas","hot and humid"],["hujan","Hujan","rainy"],["sejuk","
 const HARI=["Ahad","Isnin","Selasa","Rabu","Khamis","Jumaat","Sabtu"];
 const CATDEF="atasan (top: t-shirt, shirt, blouse, kurta), bawahan (bottom: trousers, jeans, shorts, skirt, kain), sepasang (one-piece: baju melayu set, baju kurung set, jubah, dress, jumpsuit), luar (outer: jacket, hoodie, cardigan, blazer, sweater), dalam (underwear: boxer, briefs, bra, singlet), kasut (shoes, sandals, slippers, socks), kepala (tudung, cap, songkok, kopiah, hat), aksesori (watch, bag, belt, glasses, jewellery)";
 const FIELDS=`"name": short name in casual Malay with colour and brand if visible (e.g. "Baju-T putih Adidas", "Seluar jeans biru"), "cat": exactly one of ${CATDEF}, "colour": main colour in Malay, "tags": up to 4 short style words in English (casual, sporty, formal, streetwear, smart-casual, traditional...), "formality": 1 (very casual) to 5 (very formal), "warmth": 1 (very light) to 5 (very warm)`;
-const TAG_PROMPT=`This photo shows one clothing item, pair of shoes or accessory, for a personal wardrobe app. Reply with ONLY one JSON object with these fields: ${FIELDS}.`;
-const MAGIC_PROMPT=`This photo may show several clothing items, shoes or accessories: laid out, hanging, in a pile, or worn by a person. List each distinct item worth adding to a personal wardrobe app (at most 12). Ignore furniture, walls and the person's body. Reply with ONLY JSON: {"items":[{...},...]} where each item has: ${FIELDS}, "box": a tight bounding box around that item as [x0, y0, x1, y1], fractions of the image width and height (0 to 1, origin top-left). If there are no clothes, reply {"items":[]}.`;
+const TAG_PROMPT=`This photo shows one clothing item, pair of shoes or accessory (maybe on a hanger), for a personal wardrobe app. Reply with ONLY one JSON object with these fields: ${FIELDS}, "box": a tight bounding box around the garment itself as [x0, y0, x1, y1], fractions of the image width and height (0 to 1, origin top-left), excluding any hanger, hook, hand, wall, door or floor.`;
+const MAGIC_PROMPT=`This photo may show several clothing items, shoes or accessories: laid out, hanging, in a pile, or worn by a person. List each distinct item worth adding to a personal wardrobe app (at most 12). Ignore furniture, walls and the person's body. Reply with ONLY JSON: {"items":[{...},...]} where each item has: ${FIELDS}, "box": a tight bounding box around that item (excluding any hanger or hook) as [x0, y0, x1, y1], fractions of the image width and height (0 to 1, origin top-left). If there are no clothes, reply {"items":[]}.`;
 function meta(x){x=x||{};const cat=CATN[x.cat]?x.cat:"";const n=v=>Math.max(0,Math.min(5,Math.round(+v)||0));
   return{name:String(x.name||"").slice(0,60),cat,colour:String(x.colour||"").slice(0,30),tags:(Array.isArray(x.tags)?x.tags:[]).slice(0,4).map(t=>String(t).slice(0,24)),formality:n(x.formality),warmth:n(x.warmth)}}
 function aiErr(e){const c=e&&e.code;return c==="not_granted"||c==="sampling_disabled"?"AI tak dibenarkan untuk app ni.":c==="rate_limited"?"Had penggunaan Claude dah sampai. Cuba lagi nanti.":c==="image_rejected"?"AI tak dapat baca gambar ni. Cuba gambar lain.":c==="invalid_json"?"Jawapan AI tak lengkap. Cuba sekali lagi.":"AI tak berjaya kali ni. Cuba sekali lagi."}
@@ -435,32 +450,41 @@ function toast(msg,undo){clearTimeout(tt);$("toast").innerHTML=`<div class="toas
 /* ---------- photos ---------- */
 function loadImg(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{res(im);setTimeout(()=>URL.revokeObjectURL(u),1000)};im.onerror=()=>rej(new Error("img"));im.src=u})}
 function cutBg(ctx,w,h){
-  const im=ctx.getImageData(0,0,w,h),d=im.data;let r=0,g=0,b=0,n=0;
-  for(const [cx,cy] of [[0,0],[w-6,0],[0,h-6],[w-6,h-6]])for(let y=cy;y<cy+6;y++)for(let x=cx;x<cx+6;x++){const p=(y*w+x)*4;r+=d[p];g+=d[p+1];b+=d[p+2];n++}
+  const im=ctx.getImageData(0,0,w,h),d=im.data,N=w*h;let r=0,g=0,b=0,n=0;
+  const add=i=>{r+=d[i*4];g+=d[i*4+1];b+=d[i*4+2];n++};
+  for(let x=0;x<w;x+=2){add(x);add((h-1)*w+x)}for(let y=0;y<h;y+=2){add(y*w);add(y*w+w-1)}
   r/=n;g/=n;b/=n;
-  const near=i=>{const p=i*4;return Math.abs(d[p]-r)+Math.abs(d[p+1]-g)+Math.abs(d[p+2]-b)<70};
-  const seen=new Uint8Array(w*h),st=[];
-  const push=i=>{if(!seen[i]){seen[i]=1;if(near(i))st.push(i)}};
-  for(let x=0;x<w;x++){push(x);push((h-1)*w+x)}for(let y=0;y<h;y++){push(y*w);push(y*w+w-1)}
-  while(st.length){const i=st.pop();d[i*4+3]=0;const x=i%w;if(x>0)push(i-1);if(x<w-1)push(i+1);if(i>=w)push(i-w);if(i<w*(h-1))push(i+w)}
-  let x0=w,y0=h,x1=-1,y1=-1;for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  const ref=i=>Math.abs(d[i*4]-r)+Math.abs(d[i*4+1]-g)+Math.abs(d[i*4+2]-b);
+  const step=(i,j)=>Math.abs(d[i*4]-d[j*4])+Math.abs(d[i*4+1]-d[j*4+1])+Math.abs(d[i*4+2]-d[j*4+2]);
+  const rm=new Uint8Array(N),st=[];
+  const seed=i=>{if(!rm[i]&&ref(i)<130){rm[i]=1;st.push(i)}};
+  for(let x=0;x<w;x++){seed(x);seed((h-1)*w+x)}for(let y=0;y<h;y++){seed(y*w);seed(y*w+w-1)}
+  while(st.length){const i=st.pop(),x=i%w;const t=j=>{if(!rm[j]&&step(i,j)<10&&ref(j)<120){rm[j]=1;st.push(j)}};
+    if(x>0)t(i-1);if(x<w-1)t(i+1);if(i>=w)t(i-w);if(i<N-w)t(i+w)}
+  let kept=0,x0=w,y0=h,x1=-1,y1=-1;
+  for(let i=0;i<N;i++)if(!rm[i]){kept++;const x=i%w,y=(i-x)/w;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  if(kept<N*.08||x1<=x0||y1<=y0)return null;
+  for(let i=0;i<N;i++){if(rm[i])d[i*4+3]=0;else{const x=i%w;if((x>0&&rm[i-1])||(x<w-1&&rm[i+1])||(i>=w&&rm[i-w])||(i<N-w&&rm[i+w]))d[i*4+3]=140}}
   ctx.putImageData(im,0,0);
-  return x1>x0&&y1>y0&&(x1-x0)*(y1-y0)>w*h*.03?[x0,y0,x1-x0+1,y1-y0+1]:null;
+  return[x0,y0,x1-x0+1,y1-y0+1];
 }
-async function processPhoto(file,bg,max=560,crop){
-  const im=await loadImg(file);let out="";
-  const NW=im.naturalWidth,NH=im.naturalHeight,cr=crop?(()=>{const px=.03*(crop[2]-crop[0]),py=.03*(crop[3]-crop[1]),x0=Math.max(0,crop[0]-px)*NW,y0=Math.max(0,crop[1]-py)*NH,x1=Math.min(1,crop[2]+px)*NW,y1=Math.min(1,crop[3]+py)*NH;return[x0,y0,Math.max(4,x1-x0),Math.max(4,y1-y0)]})():[0,0,NW,NH];
-  for(let k=0;k<5;k++){
-    const sc=Math.min(1,max/Math.max(cr[2],cr[3])),w=Math.max(1,Math.round(cr[2]*sc)),h=Math.max(1,Math.round(cr[3]*sc));
-    let c=document.createElement("canvas");c.width=w;c.height=h;const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(im,cr[0],cr[1],cr[2],cr[3],0,0,w,h);
-    if(bg){const box=cutBg(ctx,w,h);if(box){const c2=document.createElement("canvas");c2.width=box[2];c2.height=box[3];c2.getContext("2d").drawImage(c,box[0],box[1],box[2],box[3],0,0,box[2],box[3]);c=c2}
-      out=c.toDataURL("image/webp",.8);if(!out.startsWith("data:image/webp"))out=c.toDataURL("image/png")}
-    else{const c2=document.createElement("canvas");c2.width=w;c2.height=h;const x2=c2.getContext("2d");x2.fillStyle="#fff";x2.fillRect(0,0,w,h);x2.drawImage(c,0,0);out=c2.toDataURL("image/jpeg",.78)}
-    processPhoto.dims=[c.width,c.height];
-    if(out.length<190000)return out;max=Math.round(max*.72);
+const parseBox=b=>Array.isArray(b)&&b.length===4&&b.every(v=>isFinite(+v))&&(+b[2])-(+b[0])>.03&&(+b[3])-(+b[1])>.03?b.map(v=>clamp(+v)):null;
+async function makeStudio(file,bg,crop){
+  const im=await loadImg(file),NW=im.naturalWidth,NH=im.naturalHeight;
+  const cr=crop?(()=>{const px=.02*(crop[2]-crop[0]),py=.02*(crop[3]-crop[1]),x0=Math.max(0,crop[0]-px)*NW,y0=Math.max(0,crop[1]-py)*NH,x1=Math.min(1,crop[2]+px)*NW,y1=Math.min(1,crop[3]+py)*NH;return[x0,y0,Math.max(4,x1-x0),Math.max(4,y1-y0)]})():[0,0,NW,NH];
+  const sc=Math.min(1,1100/Math.max(cr[2],cr[3])),w=Math.max(1,Math.round(cr[2]*sc)),h=Math.max(1,Math.round(cr[3]*sc));
+  let c=document.createElement("canvas");c.width=w;c.height=h;const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(im,cr[0],cr[1],cr[2],cr[3],0,0,w,h);
+  if(bg){const box=cutBg(ctx,w,h);if(box){const c2=document.createElement("canvas");c2.width=box[2];c2.height=box[3];c2.getContext("2d").drawImage(c,box[0],box[1],box[2],box[3],0,0,box[2],box[3]);c=c2}}
+  let out="";
+  for(const [S,q] of [[900,.86],[900,.78],[760,.76],[640,.72],[520,.7]]){
+    const o=document.createElement("canvas");o.width=o.height=S;const x=o.getContext("2d");x.fillStyle="#f3f3f1";x.fillRect(0,0,S,S);
+    const pad=S*.07,k=Math.min((S-2*pad)/c.width,(S-2*pad)/c.height),dw=c.width*k,dh=c.height*k;
+    x.save();x.shadowColor="rgba(20,20,30,.22)";x.shadowBlur=S*.03;x.shadowOffsetY=S*.012;x.filter="contrast(1.06) saturate(1.05)";x.imageSmoothingQuality="high";x.drawImage(c,(S-dw)/2,(S-dh)/2,dw,dh);x.restore();
+    out=o.toDataURL("image/jpeg",q);if(out.length<185000)break;
   }
   return out;
 }
+const processPhoto=(file,bg,max,crop)=>makeStudio(file,bg,crop);
 function wireForm(){
   const f=$("addf"),inp=$("f-photo");
   inp.addEventListener("change",()=>{const th=$("thumbs");th.innerHTML="";[...inp.files].slice(0,12).forEach(fl=>{const i=document.createElement("img");i.alt="";i.src=URL.createObjectURL(fl);th.appendChild(i)})});
@@ -485,13 +509,17 @@ function wireForm(){
     }
     const name=$("f-name").value.trim().slice(0,56),sel=$("f-cat").value,useAi=!!$("f-ai")?.checked;let ok=0,aiFail="";
     const sm=useAi||sel==="auto"?await getSample():null;
+    const bf=files.length===1?$("f-back")?.files?.[0]:null;
+    const look=async f=>{if(!sm)return[{},null];try{const r=await sm.json(TAG_PROMPT,{images:[f]});return[meta(r),parseBox(r?.box)]}catch(e2){aiFail=aiErr(e2);return[{},null]}};
     for(let i=0;i<files.length;i++){
-      msg((sm?"Memproses dan AI tengah tengok gambar ":"Memproses gambar ")+(i+1)+" daripada "+files.length+"…");
+      msg((sm?"AI tengah tengok dan kemaskan gambar ":"Memproses gambar ")+(i+1)+" daripada "+files.length+"…");
       try{
-        const img=await processPhoto(files[i],bg);let m={};
-        if(sm){try{m=meta(await sm.json(TAG_PROMPT,{images:[files[i]],modelTier:"quick"}))}catch(e2){aiFail=aiErr(e2)}}
-        const cat=sel==="auto"?(m.cat||"atasan"):sel;
-        putItem(newId(),{name:name?(files.length>1?name+" "+(i+1):name):m.name||CATN[cat]+" "+(Object.keys(S.items).length+1),cat,img,colour:m.colour||"",tags:m.tags||[],formality:m.formality||0,warmth:m.warmth||0,status:"bersih",wears:0,last:"",adj:{s:1,x:0,y:0},created:Date.now()+i});ok++;
+        const [m,box]=await look(files[i]);
+        const img=await makeStudio(files[i],bg,box);
+        let imgB=null;if(bf){msg("Kemaskan gambar belakang…");const [,b2]=await look(bf);imgB=await makeStudio(bf,bg,b2)}
+        const cat=sel==="auto"?(m.cat||"atasan"):sel,nid=newId();
+        if(imgB)putBackImg(nid,imgB);
+        putItem(nid,{hasBack:!!imgB,name:name?(files.length>1?name+" "+(i+1):name):m.name||CATN[cat]+" "+(Object.keys(S.items).length+1),cat,img,colour:m.colour||"",tags:m.tags||[],formality:m.formality||0,warmth:m.warmth||0,status:"bersih",wears:0,last:"",adj:{s:1,x:0,y:0},created:Date.now()+i});ok++;
       }catch(err){console.warn(err)}
     }
     S.tab="almari";S.filter="semua";render();toast(ok?ok+" pakaian disimpan."+(aiFail?" AI tak berjaya, semak nama dan kategori.":""):"Gambar tak dapat dibaca. Cuba gambar lain.");
