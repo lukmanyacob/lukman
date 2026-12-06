@@ -449,8 +449,8 @@ function toast(msg,undo){clearTimeout(tt);$("toast").innerHTML=`<div class="toas
 
 /* ---------- photos ---------- */
 function loadImg(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{res(im);setTimeout(()=>URL.revokeObjectURL(u),1000)};im.onerror=()=>rej(new Error("img"));im.src=u})}
-function cutBg(ctx,w,h){
-  const im=ctx.getImageData(0,0,w,h),d=im.data,N=w*h;let r=0,g=0,b=0,n=0;
+function floodRm(d,w,h){
+  const N=w*h;let r=0,g=0,b=0,n=0;
   const add=i=>{r+=d[i*4];g+=d[i*4+1];b+=d[i*4+2];n++};
   for(let x=0;x<w;x+=2){add(x);add((h-1)*w+x)}for(let y=0;y<h;y+=2){add(y*w);add(y*w+w-1)}
   r/=n;g/=n;b/=n;
@@ -461,6 +461,10 @@ function cutBg(ctx,w,h){
   for(let x=0;x<w;x++){seed(x);seed((h-1)*w+x)}for(let y=0;y<h;y++){seed(y*w);seed(y*w+w-1)}
   while(st.length){const i=st.pop(),x=i%w;const t=j=>{if(!rm[j]&&step(i,j)<10&&ref(j)<120){rm[j]=1;st.push(j)}};
     if(x>0)t(i-1);if(x<w-1)t(i+1);if(i>=w)t(i-w);if(i<N-w)t(i+w)}
+  return rm;
+}
+function cutBg(ctx,w,h){
+  const im=ctx.getImageData(0,0,w,h),d=im.data,N=w*h,rm=floodRm(d,w,h);
   let kept=0,x0=w,y0=h,x1=-1,y1=-1;
   for(let i=0;i<N;i++)if(!rm[i]){kept++;const x=i%w,y=(i-x)/w;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
   if(kept<N*.08||x1<=x0||y1<=y0)return null;
@@ -468,13 +472,41 @@ function cutBg(ctx,w,h){
   ctx.putImageData(im,0,0);
   return[x0,y0,x1-x0+1,y1-y0+1];
 }
+let segP=null;
+function loadSeg(){
+  if(segP)return segP;
+  segP=(async()=>{
+    if(!window.ort)await new Promise((res,rej)=>{const sc=document.createElement("script");sc.src=new URL("ml/ort.wasm.min.js",location.href).href;sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)});
+    ort.env.wasm.numThreads=1;ort.env.wasm.wasmPaths=new URL("ml/",location.href).href;
+    const r=await fetch(new URL("ml/u2netp.b64.txt",location.href).href);if(!r.ok)throw new Error("model "+r.status);
+    const s=atob((await r.text()).trim()),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);
+    return await ort.InferenceSession.create(u,{executionProviders:["wasm"]});
+  })().catch(e=>{console.warn("AI buang latar tak dapat dimuatkan",e);return null});
+  return segP;
+}
+async function cutAI(sess,c){
+  const w=c.width,h=c.height,Z=320,t=document.createElement("canvas");t.width=Z;t.height=Z;const tx=t.getContext("2d",{willReadFrequently:true});tx.drawImage(c,0,0,Z,Z);
+  const p=tx.getImageData(0,0,Z,Z).data;let mx=1;for(let i=0;i<p.length;i+=4)mx=Math.max(mx,p[i],p[i+1],p[i+2]);
+  const f=new Float32Array(3*Z*Z),M=[.485,.456,.406],SD=[.229,.224,.225];
+  for(let i=0;i<Z*Z;i++)for(let k=0;k<3;k++)f[k*Z*Z+i]=(p[i*4+k]/mx-M[k])/SD[k];
+  const feeds={};feeds[sess.inputNames[0]]=new ort.Tensor("float32",f,[1,3,Z,Z]);
+  const o=(await sess.run(feeds))[sess.outputNames[0]].data;let lo=1e9,hi=-1e9;for(const v of o){if(v<lo)lo=v;if(v>hi)hi=v}
+  const mi=tx.createImageData(Z,Z);for(let i=0;i<Z*Z;i++)mi.data[i*4+3]=Math.round(255*(o[i]-lo)/(hi-lo||1));tx.putImageData(mi,0,0);
+  const mc=document.createElement("canvas");mc.width=w;mc.height=h;const mcx=mc.getContext("2d",{willReadFrequently:true});mcx.imageSmoothingQuality="high";mcx.drawImage(t,0,0,w,h);
+  const A=mcx.getImageData(0,0,w,h).data,ctx=c.getContext("2d",{willReadFrequently:true}),im=ctx.getImageData(0,0,w,h),d=im.data,rm=floodRm(d,w,h);
+  let x0=w,y0=h,x1=-1,y1=-1,kept=0;
+  for(let i=0;i<w*h;i++){const v=A[i*4+3]/255;let a=v>.08&&!rm[i]?1:Math.max(0,Math.min(1,(v-.2)/.4));d[i*4+3]=Math.round(a*255);
+    if(a>.1){kept++;const x=i%w,y=(i-x)/w;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}
+  if(kept<w*h*.04||x1<=x0)return null;
+  ctx.putImageData(im,0,0);return[x0,y0,x1-x0+1,y1-y0+1];
+}
 const parseBox=b=>Array.isArray(b)&&b.length===4&&b.every(v=>isFinite(+v))&&(+b[2])-(+b[0])>.03&&(+b[3])-(+b[1])>.03?b.map(v=>clamp(+v)):null;
 async function makeStudio(file,bg,crop){
   const im=await loadImg(file),NW=im.naturalWidth,NH=im.naturalHeight;
   const cr=crop?(()=>{const px=.02*(crop[2]-crop[0]),py=.02*(crop[3]-crop[1]),x0=Math.max(0,crop[0]-px)*NW,y0=Math.max(0,crop[1]-py)*NH,x1=Math.min(1,crop[2]+px)*NW,y1=Math.min(1,crop[3]+py)*NH;return[x0,y0,Math.max(4,x1-x0),Math.max(4,y1-y0)]})():[0,0,NW,NH];
   const sc=Math.min(1,1100/Math.max(cr[2],cr[3])),w=Math.max(1,Math.round(cr[2]*sc)),h=Math.max(1,Math.round(cr[3]*sc));
   let c=document.createElement("canvas");c.width=w;c.height=h;const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(im,cr[0],cr[1],cr[2],cr[3],0,0,w,h);
-  if(bg){const box=cutBg(ctx,w,h);if(box){const c2=document.createElement("canvas");c2.width=box[2];c2.height=box[3];c2.getContext("2d").drawImage(c,box[0],box[1],box[2],box[3],0,0,box[2],box[3]);c=c2}}
+  if(bg){const sess=await loadSeg();let box=null;if(sess){try{box=await cutAI(sess,c)}catch(e){console.warn(e)}}if(!box&&!sess)box=cutBg(ctx,w,h);if(box){const c2=document.createElement("canvas");c2.width=box[2];c2.height=box[3];c2.getContext("2d").drawImage(c,box[0],box[1],box[2],box[3],0,0,box[2],box[3]);c=c2}}
   let out="";
   for(const [S,q] of [[900,.86],[900,.78],[760,.76],[640,.72],[520,.7]]){
     const o=document.createElement("canvas");o.width=o.height=S;const x=o.getContext("2d");x.fillStyle="#f3f3f1";x.fillRect(0,0,S,S);
@@ -512,7 +544,7 @@ function wireForm(){
     const bf=files.length===1?$("f-back")?.files?.[0]:null;
     const look=async f=>{if(!sm)return[{},null];try{const r=await sm.json(TAG_PROMPT,{images:[f]});return[meta(r),parseBox(r?.box)]}catch(e2){aiFail=aiErr(e2);return[{},null]}};
     for(let i=0;i<files.length;i++){
-      msg((sm?"AI tengah tengok dan kemaskan gambar ":"Memproses gambar ")+(i+1)+" daripada "+files.length+"…");
+      msg((sm?"AI tengah tengok dan kemaskan gambar ":"Memproses gambar ")+(i+1)+" daripada "+files.length+"…"+(bg&&i===0?" Kali pertama, app muat turun AI buang latar (lebih kurang 16MB) dulu.":""));
       try{
         const [m,box]=await look(files[i]);
         const img=await makeStudio(files[i],bg,box);
