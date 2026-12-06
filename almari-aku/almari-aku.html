@@ -285,8 +285,8 @@ function sheet(){
   ${S.confirmDel?`<button class="btn redfill" data-act="delYes">Ya, padam</button><button class="btn" data-act="delNo">Batal</button>`:`<button class="btn red" data-act="del">Padam</button>`}</div></div></div>`;
   if(S.side==="belakang"&&it.hasBack&&!S.backs[id])back.getBack(id).then(img=>{if(img){S.backs[id]=img;if(S.edit===id)sheet()}}).catch(()=>{});
   $("e-back").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;$("e-msg").textContent="Kemaskan gambar belakang…";
-    let box=null;const sm=S.aiOK!==false?await getSample():null;if(sm){try{box=parseBox((await sm.json(TAG_PROMPT,{images:[f]}))?.box)}catch(e2){}}
-    try{const img=await makeStudio(f,true,box);putBackImg(id,img);putItem(id,{...S.items[id],hasBack:true});S.side="belakang";sheet()}catch(e2){$("e-msg").textContent="Gambar tak dapat dibaca."}});
+    let box=null,flat=false;const sm=S.aiOK!==false?await getSample():null;if(sm){try{const r=await sm.json(TAG_PROMPT,{images:[f]});box=parseBox(r?.box);flat=r?.flat===true}catch(e2){}}
+    try{const img=await makeStudio(f,true,box,flat);putBackImg(id,img);putItem(id,{...S.items[id],hasBack:true});S.side="belakang";sheet()}catch(e2){$("e-msg").textContent="Gambar tak dapat dibaca."}});
   $("e-name").addEventListener("change",e=>{putItem(id,{...S.items[id],name:e.target.value.trim().slice(0,60)});render()});
   $("e-cat").addEventListener("change",e=>{const old=S.items[id].cat;if(S.wearing[old]===id){delete S.wearing[old];saveState()}putItem(id,{...S.items[id],cat:e.target.value});render()});
 }
@@ -352,8 +352,8 @@ const WX=[["panas","Panas","hot and humid"],["hujan","Hujan","rainy"],["sejuk","
 const HARI=["Ahad","Isnin","Selasa","Rabu","Khamis","Jumaat","Sabtu"];
 const CATDEF="atasan (top: t-shirt, shirt, blouse, kurta), bawahan (bottom: trousers, jeans, shorts, skirt, kain), sepasang (one-piece: baju melayu set, baju kurung set, jubah, dress, jumpsuit), luar (outer: jacket, hoodie, cardigan, blazer, sweater), dalam (underwear: boxer, briefs, bra, singlet), kasut (shoes, sandals, slippers, socks), kepala (tudung, cap, songkok, kopiah, hat), aksesori (watch, bag, belt, glasses, jewellery)";
 const FIELDS=`"name": short name in casual Malay with colour and brand if visible (e.g. "Baju-T putih Adidas", "Seluar jeans biru"), "cat": exactly one of ${CATDEF}, "colour": main colour in Malay, "tags": up to 4 short style words in English (casual, sporty, formal, streetwear, smart-casual, traditional...), "formality": 1 (very casual) to 5 (very formal), "warmth": 1 (very light) to 5 (very warm)`;
-const TAG_PROMPT=`This photo shows one clothing item, pair of shoes or accessory (maybe on a hanger), for a personal wardrobe app. Reply with ONLY one JSON object with these fields: ${FIELDS}, "box": a tight bounding box around the garment itself as [x0, y0, x1, y1], fractions of the image width and height (0 to 1, origin top-left), excluding any hanger, hook, hand, wall, door or floor.`;
-const MAGIC_PROMPT=`This photo may show several clothing items, shoes or accessories: laid out, hanging, in a pile, or worn by a person. List each distinct item worth adding to a personal wardrobe app (at most 12). Ignore furniture, walls and the person's body. Reply with ONLY JSON: {"items":[{...},...]} where each item has: ${FIELDS}, "box": a tight bounding box around that item (excluding any hanger or hook) as [x0, y0, x1, y1], fractions of the image width and height (0 to 1, origin top-left). If there are no clothes, reply {"items":[]}.`;
+const TAG_PROMPT=`This photo shows one clothing item, pair of shoes or accessory (maybe on a hanger), for a personal wardrobe app. Reply with ONLY one JSON object with these fields: ${FIELDS}, "box": a tight bounding box around the garment itself as [x0, y0, x1, y1], fractions of the image width and height (0 to 1, origin top-left), excluding any hanger, hook, hand, wall, door or floor, "flat": true if the item lies flat on a bed, floor, table or other surface, false if it hangs, is worn or stands.`;
+const MAGIC_PROMPT=`This photo may show several clothing items, shoes or accessories: laid out, hanging, in a pile, or worn by a person. List each distinct item worth adding to a personal wardrobe app (at most 12). Ignore furniture, walls and the person's body. Reply with ONLY JSON: {"items":[{...},...]} where each item has: ${FIELDS}, "box": a tight bounding box around that item (excluding any hanger or hook) as [x0, y0, x1, y1], fractions of the image width and height (0 to 1, origin top-left), "flat": true if it lies flat on a surface, false if it hangs or is worn. If there are no clothes, reply {"items":[]}.`;
 function meta(x){x=x||{};const cat=CATN[x.cat]?x.cat:"";const n=v=>Math.max(0,Math.min(5,Math.round(+v)||0));
   return{name:String(x.name||"").slice(0,60),cat,colour:String(x.colour||"").slice(0,30),tags:(Array.isArray(x.tags)?x.tags:[]).slice(0,4).map(t=>String(t).slice(0,24)),formality:n(x.formality),warmth:n(x.warmth)}}
 function aiErr(e){const c=e&&e.code;return c==="not_granted"||c==="sampling_disabled"?"AI tak dibenarkan untuk app ni.":c==="rate_limited"?"Had penggunaan Claude dah sampai. Cuba lagi nanti.":c==="image_rejected"?"AI tak dapat baca gambar ni. Cuba gambar lain.":c==="invalid_json"?"Jawapan AI tak lengkap. Cuba sekali lagi.":"AI tak berjaya kali ni. Cuba sekali lagi."}
@@ -500,23 +500,109 @@ async function cutAI(sess,c){
   if(kept<w*h*.04||x1<=x0)return null;
   ctx.putImageData(im,0,0);return[x0,y0,x1-x0+1,y1-y0+1];
 }
+// ---- Flat-lay cutout: colour models of the surface (outside the box) vs the garment (box core), refined 3 rounds
+function boxBlur(a,w,h,r){
+  const t=new Float32Array(w*h),o=new Float32Array(w*h),n=2*r+1,cl=(v,m)=>v<0?0:v>m?m:v;
+  for(let y=0;y<h;y++){const row=y*w;let s=0;for(let x=-r;x<=r;x++)s+=a[row+cl(x,w-1)];for(let x=0;x<w;x++){t[row+x]=s/n;s+=a[row+cl(x+r+1,w-1)]-a[row+cl(x-r,w-1)]}}
+  for(let x=0;x<w;x++){let s=0;for(let y=-r;y<=r;y++)s+=t[cl(y,h-1)*w+x];for(let y=0;y<h;y++){o[y*w+x]=s/n;s+=t[cl(y+r+1,h-1)*w+x]-t[cl(y-r,h-1)*w+x]}}
+  return o;
+}
+function morph(m,w,h,r,dil){
+  const t=new Uint8Array(w*h),o=new Uint8Array(w*h),hit=dil?1:0;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let v=1-hit;for(let k=-r;k<=r;k++){const xx=x+k;if(xx>=0&&xx<w&&m[y*w+xx]===hit){v=hit;break}}t[y*w+x]=v}
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let v=1-hit;for(let k=-r;k<=r;k++){const yy=y+k;if(yy>=0&&yy<h&&t[yy*w+x]===hit){v=hit;break}}o[y*w+x]=v}
+  return o;
+}
+function comps(m,w,h,val){ // 4-connected pieces of pixels equal to val
+  const N=w*h,lab=new Int32Array(N).fill(-1),size=[],edge=[],st=new Int32Array(N);
+  for(let s=0;s<N;s++){if(m[s]!==val||lab[s]>=0)continue;const id=size.length;let n=0,top=0,e=false;lab[s]=id;st[top++]=s;
+    while(top){const i=st[--top],x=i%w;n++;if(x===0||x===w-1||i<w||i>=N-w)e=true;
+      for(const j of [x>0?i-1:-1,x<w-1?i+1:-1,i-w,i+w])if(j>=0&&j<N&&m[j]===val&&lab[j]<0){lab[j]=id;st[top++]=j}}
+    size.push(n);edge.push(e)}
+  return{lab,size,edge};
+}
+function kmeans(F,idx,K){
+  if(idx.length<K)return null;
+  const s=idx.slice().sort((a,b)=>F[a*3]-F[b*3]),C=new Float32Array(K*3),acc=new Float64Array(K*4);
+  for(let k=0;k<K;k++){const i=s[Math.floor((k+.5)*s.length/K)];C[k*3]=F[i*3];C[k*3+1]=F[i*3+1];C[k*3+2]=F[i*3+2]}
+  for(let t=0;t<8;t++){acc.fill(0);
+    for(const i of idx){let b=0,bd=1e18;for(let k=0;k<K;k++){const p=F[i*3]-C[k*3],q=F[i*3+1]-C[k*3+1],r=F[i*3+2]-C[k*3+2],dd=p*p+q*q+r*r;if(dd<bd){bd=dd;b=k}}
+      acc[b*4]+=F[i*3];acc[b*4+1]+=F[i*3+1];acc[b*4+2]+=F[i*3+2];acc[b*4+3]++}
+    for(let k=0;k<K;k++)if(acc[k*4+3]){C[k*3]=acc[k*4]/acc[k*4+3];C[k*3+1]=acc[k*4+1]/acc[k*4+3];C[k*3+2]=acc[k*4+2]/acc[k*4+3]}}
+  return C;
+}
+function nearest(C,F,i){let bd=1e18;for(let k=0;k<C.length;k+=3){const p=F[i*3]-C[k],q=F[i*3+1]-C[k+1],r=F[i*3+2]-C[k+2],dd=p*p+q*q+r*r;if(dd<bd)bd=dd}return bd}
+function pick(N,pred,max){let c=0;for(let i=0;i<N;i++)if(pred(i))c++;const st=Math.max(1,Math.floor(c/max)),out=[];let j=0;for(let i=0;i<N;i++)if(pred(i)&&j++%st===0)out.push(i);return out}
+function cutFlat(im,crop){
+  const NW=im.naturalWidth,NH=im.naturalHeight,k=Math.min(1,800/Math.max(NW,NH)),w=Math.max(8,Math.round(NW*k)),h=Math.max(8,Math.round(NH*k)),N=w*h;
+  const cv=document.createElement("canvas");cv.width=w;cv.height=h;const cx=cv.getContext("2d",{willReadFrequently:true});cx.drawImage(im,0,0,w,h);
+  const d=cx.getImageData(0,0,w,h).data,F=new Float32Array(N*3);
+  for(let i=0;i<N;i++){const r=d[i*4],g=d[i*4+1],b=d[i*4+2];F[i*3]=(r+g+b)/3;F[i*3+1]=(r-b)*.9;F[i*3+2]=(2*g-r-b)*.5}
+  const bw=crop[2]-crop[0],bh=crop[3]-crop[1],e=.1;
+  const X0=Math.floor(clamp(crop[0]-e*bw)*w),X1=Math.ceil(clamp(crop[2]+e*bw)*w),Y0=Math.floor(clamp(crop[1]-e*bh)*h),Y1=Math.ceil(clamp(crop[3]+e*bh)*h);
+  const c0=Math.floor((crop[0]+.3*bw)*w),c1=Math.ceil((crop[0]+.7*bw)*w),r0=Math.floor((crop[1]+.25*bh)*h),r1=Math.ceil((crop[1]+.85*bh)*h);
+  const R=new Uint8Array(N);let nb=0; // 0 surface for sure, 1 unknown, 2 garment for sure
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;R[i]=x>=c0&&x<c1&&y>=r0&&y<r1?2:x>=X0&&x<X1&&y>=Y0&&y<Y1?1:0;if(!R[i])nb++}
+  if(nb<N*.06){const b=Math.max(2,Math.round(Math.min(w,h)*.025));for(let y=0;y<h;y++)for(let x=0;x<w;x++)if((x<b||y<b||x>=w-b||y>=h-b)&&R[y*w+x]===1)R[y*w+x]=0}
+  let lab=null;const rad=Math.max(2,Math.round(Math.max(w,h)*.006));
+  for(let round=0;round<3;round++){
+    const CF=kmeans(F,pick(N,i=>round?lab[i]===1:R[i]===2,15000),8),CB=kmeans(F,pick(N,i=>round?lab[i]===0:R[i]===0,15000),6);
+    if(!CF||!CB)return null;
+    const sc=new Float32Array(N);
+    for(let i=0;i<N;i++){if(R[i]===0)continue;if(R[i]===2){sc[i]=1;continue}const dF=nearest(CF,F,i),dB=nearest(CB,F,i);sc[i]=dB/(dB+dF+1e-3)}
+    const sm=boxBlur(sc,w,h,rad);lab=new Uint8Array(N);for(let i=0;i<N;i++)lab[i]=R[i]===2||(R[i]===1&&sm[i]>.5)?1:0;
+  }
+  let cc=comps(lab,w,h,1);if(!cc.size.length)return null;const big=cc.size.indexOf(Math.max(...cc.size));
+  for(let i=0;i<N;i++)lab[i]=cc.lab[i]===big?1:0;
+  cc=comps(lab,w,h,0);for(let i=0;i<N;i++){const id=cc.lab[i];if(id>=0&&!cc.edge[id])lab[i]=1}
+  lab=morph(morph(lab,w,h,1,false),w,h,1,true);lab=morph(morph(lab,w,h,2,true),w,h,2,false);
+  let area=0,bx0=w,by0=h,bx1=-1,by1=-1;for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(lab[y*w+x]){area++;if(x<bx0)bx0=x;if(x>bx1)bx1=x;if(y<by0)by0=y;if(y>by1)by1=y}
+  const boxA=(X1-X0)*(Y1-Y0);if(area<boxA*.1||area>boxA*.97||bx1<=bx0)return null;
+  const p=Math.round(Math.max(bx1-bx0,by1-by0)*.01);bx0=Math.max(0,bx0-p);by0=Math.max(0,by0-p);bx1=Math.min(w-1,bx1+p);by1=Math.min(h-1,by1+p);
+  const sw=bx1-bx0+1,sh=by1-by0+1,fx=bx0/k,fy=by0/k,fw=sw/k,fh=sh/k,os=Math.min(1,1100/Math.max(fw,fh)),ow=Math.max(1,Math.round(fw*os)),oh=Math.max(1,Math.round(fh*os));
+  const c=document.createElement("canvas");c.width=ow;c.height=oh;const ctx=c.getContext("2d",{willReadFrequently:true});ctx.imageSmoothingQuality="high";ctx.drawImage(im,fx,fy,fw,fh,0,0,ow,oh);
+  const A=new Float32Array(sw*sh);for(let y=0;y<sh;y++)for(let x=0;x<sw;x++)A[y*sw+x]=lab[(y+by0)*w+x+bx0];
+  const As=boxBlur(A,sw,sh,1),o=ctx.getImageData(0,0,ow,oh),od=o.data;
+  for(let y=0;y<oh;y++){const sy=Math.min(sh-1.001,Math.max(0,(y+.5)*sh/oh-.5)),y0=Math.floor(sy),ty=sy-y0;
+    for(let x=0;x<ow;x++){const sx=Math.min(sw-1.001,Math.max(0,(x+.5)*sw/ow-.5)),x0=Math.floor(sx),tx=sx-x0,i=y0*sw+x0;
+      const v=(As[i]*(1-tx)+As[i+1]*tx)*(1-ty)+(As[i+sw]*(1-tx)+As[i+sw+1]*tx)*ty;od[(y*ow+x)*4+3]=Math.round(255*clamp((v-.55)*2.5+.5))}}
+  ctx.putImageData(o,0,0);return c;
+}
+// Gentle product-photo finish on the cut-out garment: neutral whites, a little contrast and sharpness
+function polish(c){
+  const w=c.width,h=c.height,ctx=c.getContext("2d",{willReadFrequently:true}),im=ctx.getImageData(0,0,w,h),d=im.data,N=w*h;
+  const L=[];for(let i=0;i<N;i+=3)if(d[i*4+3]>240)L.push(d[i*4]+d[i*4+1]+d[i*4+2]);
+  let gr=1,gg=1,gb=1;
+  if(L.length>200){L.sort((a,b)=>a-b);const th=L[Math.floor(L.length*.92)];if(th>3*150){let r=0,g=0,b=0,n=0;for(let i=0;i<N;i++)if(d[i*4+3]>240&&d[i*4]+d[i*4+1]+d[i*4+2]>=th){r+=d[i*4];g+=d[i*4+1];b+=d[i*4+2];n++}
+    const m=(r+g+b)/3/n,cl=v=>Math.min(1.2,Math.max(.85,v));gr=cl(m/(r/n));gg=cl(m/(g/n));gb=cl(m/(b/n))}}
+  const src=new Uint8ClampedArray(d);const at=(x,y,ch)=>src[(Math.min(h-1,Math.max(0,y))*w+Math.min(w-1,Math.max(0,x)))*4+ch];
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4;if(!src[i+3])continue;
+    for(let ch=0;ch<3;ch++){const v=src[i+ch],bl=(at(x-1,y,ch)+at(x+1,y,ch)+at(x,y-1,ch)+at(x,y+1,ch)+4*v)/8;let s=v+.6*(v-bl);s*=ch===0?gr:ch===1?gg:gb;d[i+ch]=(s-128)*1.07+132}}
+  ctx.putImageData(im,0,0);return c;
+}
 const parseBox=b=>Array.isArray(b)&&b.length===4&&b.every(v=>isFinite(+v))&&(+b[2])-(+b[0])>.03&&(+b[3])-(+b[1])>.03?b.map(v=>clamp(+v)):null;
-async function makeStudio(file,bg,crop){
+async function makeStudio(file,bg,crop,flat){
   const im=await loadImg(file),NW=im.naturalWidth,NH=im.naturalHeight;
+  let c=null;if(bg&&crop&&flat){try{c=cutFlat(im,crop)}catch(e){console.warn(e)}}
+  if(!c){
   const cr=crop?(()=>{const px=.02*(crop[2]-crop[0]),py=.02*(crop[3]-crop[1]),x0=Math.max(0,crop[0]-px)*NW,y0=Math.max(0,crop[1]-py)*NH,x1=Math.min(1,crop[2]+px)*NW,y1=Math.min(1,crop[3]+py)*NH;return[x0,y0,Math.max(4,x1-x0),Math.max(4,y1-y0)]})():[0,0,NW,NH];
   const sc=Math.min(1,1100/Math.max(cr[2],cr[3])),w=Math.max(1,Math.round(cr[2]*sc)),h=Math.max(1,Math.round(cr[3]*sc));
-  let c=document.createElement("canvas");c.width=w;c.height=h;const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(im,cr[0],cr[1],cr[2],cr[3],0,0,w,h);
+  c=document.createElement("canvas");c.width=w;c.height=h;const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(im,cr[0],cr[1],cr[2],cr[3],0,0,w,h);
   if(bg){const sess=await loadSeg();let box=null;if(sess){try{box=await cutAI(sess,c)}catch(e){console.warn(e)}}if(!box&&!sess)box=cutBg(ctx,w,h);if(box){const c2=document.createElement("canvas");c2.width=box[2];c2.height=box[3];c2.getContext("2d").drawImage(c,box[0],box[1],box[2],box[3],0,0,box[2],box[3]);c=c2}}
+  }
+  try{polish(c)}catch(e){console.warn(e)}
   let out="";
   for(const [S,q] of [[900,.86],[900,.78],[760,.76],[640,.72],[520,.7]]){
-    const o=document.createElement("canvas");o.width=o.height=S;const x=o.getContext("2d");x.fillStyle="#f3f3f1";x.fillRect(0,0,S,S);
-    const pad=S*.07,k=Math.min((S-2*pad)/c.width,(S-2*pad)/c.height),dw=c.width*k,dh=c.height*k;
-    x.save();x.shadowColor="rgba(20,20,30,.22)";x.shadowBlur=S*.03;x.shadowOffsetY=S*.012;x.filter="contrast(1.06) saturate(1.05)";x.imageSmoothingQuality="high";x.drawImage(c,(S-dw)/2,(S-dh)/2,dw,dh);x.restore();
+    const o=document.createElement("canvas");o.width=o.height=S;const x=o.getContext("2d");
+    const gr=x.createRadialGradient(S/2,S*.45,S*.05,S/2,S*.45,S*.75);gr.addColorStop(0,"#f7f6f3");gr.addColorStop(1,"#e9e8e4");x.fillStyle=gr;x.fillRect(0,0,S,S);
+    const pad=S*.09,k=Math.min((S-2*pad)/c.width,(S-2*pad)/c.height),dw=c.width*k,dh=c.height*k,gx=(S-dw)/2,gy=(S-dh)/2;x.imageSmoothingQuality="high";
+    for(const [bl,oy,al] of [[.035,.022,.2],[.008,.006,.16]]){x.save();x.shadowColor="rgba(25,25,35,"+al+")";x.shadowBlur=S*bl;x.shadowOffsetX=S*3;x.shadowOffsetY=S*oy;x.drawImage(c,gx-S*3,gy,dw,dh);x.restore()}
+    x.drawImage(c,gx,gy,dw,dh);
     out=o.toDataURL("image/jpeg",q);if(out.length<185000)break;
   }
   return out;
 }
-const processPhoto=(file,bg,max,crop)=>makeStudio(file,bg,crop);
+const processPhoto=(file,bg,max,crop,flat)=>makeStudio(file,bg,crop,flat);
 function wireForm(){
   const f=$("addf"),inp=$("f-photo");
   inp.addEventListener("change",()=>{const th=$("thumbs");th.innerHTML="";[...inp.files].slice(0,12).forEach(fl=>{const i=document.createElement("img");i.alt="";i.src=URL.createObjectURL(fl);th.appendChild(i)})});
@@ -532,7 +618,7 @@ function wireForm(){
         msg("AI tengah kenal pasti pakaian dalam gambar "+(i+1)+" daripada "+files.length+"… (10 hingga 60 saat)");
         try{const r=await sm.json(MAGIC_PROMPT,{images:[files[i]]});
           for(const x of (Array.isArray(r?.items)?r.items:[]).slice(0,12)){const box=Array.isArray(x.box)&&x.box.length===4&&x.box.every(v=>isFinite(+v))?x.box.map(v=>clamp(+v)):null;if(!box||box[2]-box[0]<.03||box[3]-box[1]<.03)continue;
-            rv.push({...meta(x),img:await processPhoto(files[i],bg,480,box),keep:true})}}
+            rv.push({...meta(x),img:await processPhoto(files[i],bg,480,box,x.flat===true),keep:true})}}
         catch(e2){err=aiErr(e2)}
       }
       $("f-go").disabled=false;
@@ -542,13 +628,13 @@ function wireForm(){
     const name=$("f-name").value.trim().slice(0,56),sel=$("f-cat").value,useAi=!!$("f-ai")?.checked;let ok=0,aiFail="";
     const sm=useAi||sel==="auto"?await getSample():null;
     const bf=files.length===1?$("f-back")?.files?.[0]:null;
-    const look=async f=>{if(!sm)return[{},null];try{const r=await sm.json(TAG_PROMPT,{images:[f]});return[meta(r),parseBox(r?.box)]}catch(e2){aiFail=aiErr(e2);return[{},null]}};
+    const look=async f=>{if(!sm)return[{},null,false];try{const r=await sm.json(TAG_PROMPT,{images:[f]});return[meta(r),parseBox(r?.box),r?.flat===true]}catch(e2){aiFail=aiErr(e2);return[{},null,false]}};
     for(let i=0;i<files.length;i++){
       msg((sm?"AI tengah tengok dan kemaskan gambar ":"Memproses gambar ")+(i+1)+" daripada "+files.length+"…"+(bg&&i===0?" Kali pertama, app muat turun AI buang latar (lebih kurang 16MB) dulu.":""));
       try{
-        const [m,box]=await look(files[i]);
-        const img=await makeStudio(files[i],bg,box);
-        let imgB=null;if(bf){msg("Kemaskan gambar belakang…");const [,b2]=await look(bf);imgB=await makeStudio(bf,bg,b2)}
+        const [m,box,fl]=await look(files[i]);
+        const img=await makeStudio(files[i],bg,box,fl);
+        let imgB=null;if(bf){msg("Kemaskan gambar belakang…");const [,b2,f2]=await look(bf);imgB=await makeStudio(bf,bg,b2,f2)}
         const cat=sel==="auto"?(m.cat||"atasan"):sel,nid=newId();
         if(imgB)putBackImg(nid,imgB);
         putItem(nid,{hasBack:!!imgB,name:name?(files.length>1?name+" "+(i+1):name):m.name||CATN[cat]+" "+(Object.keys(S.items).length+1),cat,img,colour:m.colour||"",tags:m.tags||[],formality:m.formality||0,warmth:m.warmth||0,status:"bersih",wears:0,last:"",adj:{s:1,x:0,y:0},created:Date.now()+i});ok++;
