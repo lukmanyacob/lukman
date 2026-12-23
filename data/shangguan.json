@@ -1,0 +1,59 @@
+{
+  "slug": "shangguan",
+  "season": "s17",
+  "hero": "Shangguan",
+  "subtitle": "ITEM BUILD • SEASON 17",
+  "tag": "Mid Lane • Mage • HoK Global",
+  "builds": [
+    {
+      "title": "BUILD A – LAWAN ADA HEAL",
+      "items": [
+        { "name": "Boots of the Arcane" },
+        { "name": "Venomous Staff", "label": "ANTI-HEAL" },
+        { "name": "Insatiable Tome" },
+        { "name": "Scepter of Reverberation" },
+        { "name": "Savant's Wrath" },
+        { "name": "Void Staff" }
+      ],
+      "arcana": "Nightmare 10, Hunt 10, Mind's Eye 10"
+    },
+    {
+      "title": "BUILD B – FULL DAMAGE",
+      "items": [
+        { "name": "Boots of the Arcane" },
+        { "name": "Scepter of Reverberation" },
+        { "name": "Savant's Wrath" },
+        { "name": "Ardent Dominion" },
+        { "name": "Void Staff" },
+        { "name": "Staves of Sorcery" }
+      ],
+      "arcana": "Nightmare 9, Red Moon 1, Hunt 10, Mind's Eye 10"
+    }
+  ],
+  "situational": {
+    "title": "ITEM SITUASI",
+    "note": "Pilih satu ikut lawan",
+    "items": [
+      { "when": "Banyak physical", "name": "Ominous Premonition" },
+      { "when": "Banyak magic", "name": "Succubus Cloak" },
+      { "when": "Late game", "name": "Sage's Sanctuary" }
+    ]
+  },
+  "highlight": {
+    "kicker": "ITEM BARU SEASON 17",
+    "name": "Formless",
+    "suffix": "(MAGE)",
+    "label": "ITEM SEASONAL – CUBA DULU",
+    "stats": ["+160 Magical Attack", "+10% Cooldown Reduction", "+700 Max Health"],
+    "effect": "Lepas guna Ultimate: cooldown terus dipotong, kemudian terus berkurang selama 5 saat",
+    "facts": [
+      ["Harga", "2,040"],
+      ["Cooldown efek", "20 saat"],
+      ["Recipe", "Sage's Codex + Nebulon Wood"]
+    ]
+  },
+  "footer": {
+    "channel": "THE LEGACY TEAM",
+    "text": "Patch 22 Dis 2026 • Build rujukan pro sebelum S17"
+  }
+}
