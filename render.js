@@ -42,10 +42,10 @@ const SIZES = { feed: { height: 1350, safe: [0, 1350] }, story: { height: 1920, 
           const b = { left: Math.min(...rects.map(q => q.left)), right: Math.max(...rects.map(q => q.right)),
             top: Math.min(...rects.map(q => (q.top + q.bottom) / 2 - size * .4)), bottom: Math.max(...rects.map(q => (q.top + q.bottom) / 2 + size * .45)) };
           if (b.top < top || b.bottom > bottom) out.push(`luar kawasan selamat: ${t}`);
-          const box = (n.parentElement.closest('.item, .in, .hero, footer, header, .situasi')).getBoundingClientRect();
+          const box = (n.parentElement.closest('.icon.missing, .in, .hero, footer, header, section')).getBoundingClientRect();
           if (b.left < box.left || b.right > box.right + 1 || b.top < box.top - 1 || b.bottom > box.bottom + 1) out.push(`terkeluar: ${t}`);
         }
-        const kids = [...c.children].map(e => e.getBoundingClientRect());
+        const kids = [...c.children].filter(e => !e.matches('.art')).map(e => e.getBoundingClientRect());
         kids.forEach((r, i) => { if (i && r.top < kids[i - 1].bottom + 6) out.push(`bahagian ${i} terlalu rapat: ${r.top - kids[i - 1].bottom}px`); });
         for (const h of c.querySelectorAll('.head')) if (h.scrollWidth > h.clientWidth) out.push(`tajuk terlalu lebar: ${h.textContent}`);
         return out;

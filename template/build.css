@@ -5,64 +5,61 @@
 @font-face { font-family: "Barlow Condensed"; font-weight: 700; src: url(../assets/fonts/barlow-condensed-latin-700-normal.woff2); }
 @font-face { font-family: "Barlow Condensed"; font-weight: 800; src: url(../assets/fonts/barlow-condensed-latin-800-normal.woff2); }
 @font-face { font-family: "Barlow Condensed"; font-weight: 900; src: url(../assets/fonts/barlow-condensed-latin-900-normal.woff2); }
-:root { --y: #FFB61B; --k: #010C12; --p: #0B171E; --w: #FFF; --g: #8A8D90; --t2: #C4C8CB; --head: "Barlow Condensed"; }
+:root { --art: 530px; --t: 168px; --box: 26px; --y: #FFB61B; --k: #010C12; --p: #0B171E; --w: #FFF; --g: #8A8D90; --t2: #C4C8CB; --head: "Barlow Condensed"; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { background: var(--k); }
 #canvas { width: 1080px; height: 1350px; overflow: hidden; background: var(--k); color: var(--w);
-  font: 500 26px/1.2 Barlow; display: flex; flex-direction: column; justify-content: space-between; padding: 26px 0 20px; }
-#canvas > :not(footer) { margin: 0 36px; }
+  font: 500 26px/1.2 Barlow; display: flex; flex-direction: column; gap: 20px; padding: 26px 0 20px; position: relative; isolation: isolate; }
+#canvas > :is(header, section) { margin: 0 36px; }
 i { font-style: normal; color: var(--y); }
 h2 { font: 800 38px/1 var(--head); color: var(--y); white-space: nowrap; }
 
 /* Bucu serong: kuning di luar, hitam di dalam, kemudian panel */
-.shield, .item, .hero.missing, .hero.photo { --c: 22px; position: relative; isolation: isolate; background: var(--y); }
-.shield, .shield::before, .shield::after, .item, .item::before, .hero.missing, .hero.missing::before, .hero.photo, .hero.photo img {
+.shield, .icon, .hero.missing { --c: 20px; position: relative; isolation: isolate; background: var(--y); }
+.shield, .shield::before, .shield::after, .icon, .icon img, .icon.missing::before, .hero.missing, .hero.missing::before {
   clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); }
-.shield::before, .shield::after, .item::before, .hero.missing::before { content: ""; position: absolute; z-index: -1; }
-.shield::before { --c: 19.7px; inset: 4px; background: var(--k); }
-.shield::after { --c: 16.7px; inset: 9px; background: var(--p); }
-.in { padding: 17px 24px 18px; }
+.shield::before, .shield::after, .icon.missing::before, .hero.missing::before { content: ""; position: absolute; z-index: -1; }
+.shield::before { --c: 17.7px; inset: 4px; background: var(--k); }
+.shield::after { --c: 14.7px; inset: 9px; background: var(--p); }
 
-header { display: flex; justify-content: space-between; align-items: flex-start; height: 212px; }
-h1 { font: 900 148px/.8 var(--head); position: relative; isolation: isolate; letter-spacing: 1px; margin: 2px 0 15px 12px; }
+/* Gambar hero penuh di atas, hilang perlahan ke hitam */
+.art { position: absolute; z-index: -1; left: 0; right: 0; top: 0; height: var(--art); }
+.art img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; display: block; }
+.art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 34%, rgb(1 12 18 / .88) 66%, var(--k) 88%); }
+.hero.missing { position: absolute; left: 36px; right: 36px; top: var(--box); height: 240px; display: grid; place-items: center; font: 700 40px/1 var(--head); }
+.hero.missing::before { --c: 18.2px; inset: 3px; background: var(--p); }
+
+header { margin-top: auto !important; }
+h1 { font: 900 var(--t)/.8 var(--head); position: relative; isolation: isolate; letter-spacing: 1px; margin: 0 0 22px 14px; width: max-content; }
 h1::before, h1::after { content: attr(data-t); position: absolute; left: 0; top: 0; }
-h1::before { z-index: -2; -webkit-text-stroke: 26px var(--y); stroke-linejoin: miter; }
-h1::after { z-index: -1; -webkit-text-stroke: 16px var(--k); }
-.sub { font: 800 40px/1 var(--head); color: var(--y); letter-spacing: 1px; margin-left: 2px; }
-.tag { color: var(--t2); font-weight: 600; margin: 1px 0 0 2px; }
-.hero { width: 270px; height: 212px; }
-.hero.photo img { --c: 19.7px; position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); object-fit: cover; object-position: top; }
-.hero.missing { display: grid; place-items: center; font: 700 34px/1 var(--head); }
-.hero.missing::before { --c: 20.2px; inset: 3px; background: var(--p); }
+h1::before { z-index: -2; -webkit-text-stroke: 30px var(--y); }
+h1::after { z-index: -1; -webkit-text-stroke: 18px var(--k); }
+header p { display: flex; justify-content: space-between; align-items: baseline; }
+.sub { font: 800 42px/1 var(--head); color: var(--y); letter-spacing: 1px; }
+.tag { color: var(--w); font: 600 30px/1 var(--head); }
 
-.head { display: flex; align-items: center; gap: 12px; }
+.head { display: flex; align-items: center; gap: 14px; }
 .arcana { margin-left: auto; font: 600 27px/1 var(--head); white-space: nowrap; }
 .arcana b { color: var(--y); font-weight: 700; }
-.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 13px; }
-.item { --c: 12px; background: var(--g); display: flex; align-items: center; gap: 10px; height: 75px; padding: 0 10px; }
-.item.missing { background: var(--y); }
-.item::before { --c: 10.8px; inset: 2px; background: var(--k); }
-.num { flex: none; width: 38px; height: 44px; display: grid; place-items: center; background: var(--y); color: var(--k); font: 900 34px/1 var(--head); }
-.icon { flex: none; width: 60px; height: 60px; object-fit: contain; }
-.name { font: 700 30px/.98 var(--head); }
-.label { display: table; font: 800 26px/1 var(--head); color: var(--k); background: var(--y); padding: 0 9px 2px; white-space: nowrap; }
+.icon { --c: 14px; flex: none; width: var(--s); height: var(--s); background: var(--y); }
+.icon img { --c: 12.2px; position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); }
+.icon.missing { display: grid; place-items: center; text-align: center; font: 700 26px/1 var(--head); }
+.icon.missing::before { --c: 12.2px; inset: 3px; background: var(--k); }
+.row { --s: 126px; display: flex; justify-content: space-between; margin-top: 12px; }
+.slot { position: relative; }
+.num { position: absolute; left: -8px; top: -6px; width: 34px; height: 38px; display: grid; place-items: center; background: var(--y); color: var(--k); font: 900 30px/1 var(--head); border: 3px solid var(--k); box-sizing: content-box; }
+.label { font: 800 26px/1 var(--head); color: var(--k); background: var(--y); padding: 1px 9px 3px; white-space: nowrap; }
+.slot .label { position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%); border: 3px solid var(--k); }
 
-.situasi .head p { color: var(--t2); }
-.situasi .grid { margin-top: 9px; }
-.situasi .item.missing { padding: 0 16px; }
-.situasi small { display: block; font: 500 26px/1.1 Barlow; color: var(--t2); }
+.situasi { display: flex; align-items: center; justify-content: space-between; }
+.pick { --s: 78px; display: flex; align-items: center; gap: 12px; font: 600 28px/1 var(--head); }
 
+.formless .in { --s: 104px; display: flex; align-items: center; gap: 20px; padding: 15px 22px; }
+.formless .in > div:last-child { flex: 1; }
+.kicker { font: 800 33px/1 var(--head); color: var(--w); white-space: nowrap; }
+.kicker b { color: var(--y); font-weight: 900; }
 .formless .label { margin-left: auto; }
-.formless h2 span { font-size: 30px; }
-.kicker { font: 700 30px/1 var(--head); color: var(--w); }
-.body { display: flex; align-items: center; gap: 18px; margin-top: 10px; }
-.body .icon { width: 84px; height: 84px; }
-.body p { margin-top: 3px; }
-.stats, .facts { display: flex; gap: 0 26px; flex-wrap: wrap; }
-.stats b { color: var(--y); font-weight: 700; }
-.effect { font: 600 26px/1.15 var(--head); }
-.facts { font: 600 28px/1.15 var(--head); color: var(--t2); }
-.facts b { color: var(--w); font-weight: 700; }
+.stats { display: flex; justify-content: space-between; margin-top: 14px; font: 700 30px/1 var(--head); color: var(--y); }
 
 /* Jalur logo: baris 206-318 daripada 500px. Bahagian kosong atas (70px) dan bawah (49px) dipotong dari ruang susun. */
 footer { text-align: center; --l: 260px; --dx: 6px; } /* dx: lambang dalam fail logo lari 12px ke kanan */
@@ -76,8 +73,8 @@ footer p b { color: var(--y); font: 800 30px/1 var(--head); }
 footer p i { margin: 0 12px; }
 
 /* Story 1080x1920: 250px atas dan 350px bawah kosong daripada teks (UI TikTok/IG) */
-.story #canvas { height: 1920px; padding: 252px 0 354px; position: relative; isolation: isolate; }
-.story #canvas::before, .story #canvas::after { content: ""; position: absolute; z-index: -1; left: 0; right: 0; background: var(--g); opacity: .3; }
-.story #canvas::before { top: 70px; height: 150px; clip-path: polygon(0 100%, 0 96%, 50% 0, 100% 96%, 100% 100%, 50% 4%); }
-.story #canvas::after { bottom: 130px; height: 150px; clip-path: polygon(0 0, 0 4%, 50% 100%, 100% 4%, 100% 0, 50% 96%); }
-.story .hero.photo { height: 372px; margin-top: -160px; }
+.story { --art: 1000px; --t: 206px; --box: 262px; }
+.story #canvas { height: 1920px; padding: 252px 0 354px; }
+.story .row { --s: 146px; }
+.story #canvas::after { content: ""; position: absolute; z-index: -1; left: 0; right: 0; bottom: 130px; height: 150px; background: var(--g); opacity: .3;
+  clip-path: polygon(0 0, 0 4%, 50% 100%, 100% 4%, 100% 0, 50% 96%); }

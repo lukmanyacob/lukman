@@ -5,45 +5,38 @@ const slug = s => s.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, 
 function renderBuild(d, images) {
   const itemPath = n => `assets/items/${slug(n)}.png`;
   // Tiada gambar: kotak border kuning dengan nama sahaja, tanpa ikon ganti.
-  const icon = n => images[itemPath(n)] ? `<img class="icon" src="../${itemPath(n)}" alt="">` : '';
-  const cell = (n, inner) => `<div class="item ${images[itemPath(n)] ? '' : 'missing'}">${inner}</div>`;
+  const icon = n => images[itemPath(n)]
+    ? `<div class="icon"><img src="../${itemPath(n)}" alt="${esc(n)}"></div>`
+    : `<div class="icon missing"><span>${esc(n)}</span></div>`;
 
   const build = b => `
-    <section class="shield build"><div class="in">
+    <section class="build">
       <div class="head"><h2>${esc(b.title)}</h2><p class="arcana"><b>Arcana:</b> ${esc(b.arcana)}</p></div>
-      <div class="grid">${b.items.map((it, i) => cell(it.name, `
-        <span class="num">${i + 1}</span>${icon(it.name)}
-        <span class="name">${esc(it.name)}${it.label ? `<em class="label">${esc(it.label)}</em>` : ''}</span>`)).join('')}
+      <div class="row">${b.items.map((it, i) => `<div class="slot">${icon(it.name)}
+        <span class="num">${i + 1}</span>${it.label ? `<em class="label">${esc(it.label)}</em>` : ''}</div>`).join('')}
       </div>
-    </div></section>`;
+    </section>`;
 
   const heroPath = `assets/hero/${d.slug}.png`;
   const hero = images[heroPath]
-    ? `<div class="hero photo"><img src="../${heroPath}" alt=""></div>`
+    ? `<div class="art"><img src="../${heroPath}" alt=""></div>`
     : `<div class="hero missing"><span>${esc(d.hero)}</span></div>`;
   const s = d.situational, h = d.highlight, f = d.footer;
 
-  document.getElementById('canvas').innerHTML = `
+  document.getElementById('canvas').innerHTML = `${hero}
     <header>
-      <div class="titles">
-        <h1 data-t="${esc(d.hero.toUpperCase())}">${esc(d.hero.toUpperCase())}</h1>
-        <p class="sub">${esc(d.subtitle)}</p>
-        <p class="tag">${esc(d.tag)}</p>
-      </div>${hero}
+      <h1 data-t="${esc(d.hero.toUpperCase())}">${esc(d.hero.toUpperCase())}</h1>
+      <p><span class="sub">${esc(d.subtitle)}</span><span class="tag">${esc(d.tag)}</span></p>
     </header>
     ${d.builds.map(build).join('')}
     <section class="situasi">
-      <div class="head"><h2>${esc(s.title)}</h2><i>★</i><p>${esc(s.note)}</p></div>
-      <div class="grid">${s.items.map(it => cell(it.name, `${icon(it.name)}
-        <span class="name"><small>${esc(it.when)}</small>${esc(it.name)}</span>`)).join('')}</div>
+      <h2>${esc(s.title)}</h2>
+      ${s.items.map(it => `<div class="pick">${icon(it.name)}<span>${esc(it.when)}</span></div>`).join('')}
     </section>
     <section class="shield formless"><div class="in">
-      <div class="head"><p class="kicker">${esc(h.kicker)}:</p><h2>${esc(h.name.toUpperCase())} <span>${esc(h.suffix)}</span></h2><em class="label">${esc(h.label)}</em></div>
-      <div class="body">${icon(h.name)}<div>
-        <p class="stats">${h.stats.map(x => `<b>${esc(x)}</b>`).join('')}</p>
-        <p class="effect">${esc(h.effect)}</p>
-        <p class="facts">${h.facts.map(([k, v]) => `<span>${esc(k)}: <b>${esc(v)}</b></span>`).join('')}</p>
-      </div></div>
+      ${icon(h.name)}
+      <div><div class="head"><p class="kicker">${esc(h.kicker)}: <b>${esc(h.name.toUpperCase())} ${esc(h.suffix)}</b></p><em class="label">${esc(h.label)}</em></div>
+      <p class="stats">${h.stats.map(x => `<b>${esc(x)}</b>`).join('')}</p></div>
     </div></section>
     <footer>
       <div class="banner"><div class="bar"></div><img src="../assets/brand/logo.png" alt=""></div>
