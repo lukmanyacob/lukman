@@ -19,7 +19,7 @@ function renderBuild(d, images) {
 
   const heroPath = `assets/hero/${d.slug}.png`;
   const hero = images[heroPath]
-    ? `<img class="hero" src="../${heroPath}" alt="">`
+    ? `<div class="hero photo"><img src="../${heroPath}" alt=""></div>`
     : `<div class="hero missing"><span>${esc(d.hero)}</span></div>`;
   const s = d.situational, h = d.highlight, f = d.footer;
 

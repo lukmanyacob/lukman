@@ -15,8 +15,8 @@ i { font-style: normal; color: var(--y); }
 h2 { font: 800 38px/1 var(--head); color: var(--y); white-space: nowrap; }
 
 /* Bucu serong: kuning di luar, hitam di dalam, kemudian panel */
-.shield, .item, .hero.missing { --c: 22px; position: relative; isolation: isolate; background: var(--y); }
-.shield, .shield::before, .shield::after, .item, .item::before, .hero.missing, .hero.missing::before {
+.shield, .item, .hero.missing, .hero.photo { --c: 22px; position: relative; isolation: isolate; background: var(--y); }
+.shield, .shield::before, .shield::after, .item, .item::before, .hero.missing, .hero.missing::before, .hero.photo, .hero.photo img {
   clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); }
 .shield::before, .shield::after, .item::before, .hero.missing::before { content: ""; position: absolute; z-index: -1; }
 .shield::before { --c: 19.7px; inset: 4px; background: var(--k); }
@@ -30,7 +30,8 @@ h1::before { z-index: -2; -webkit-text-stroke: 26px var(--y); stroke-linejoin: m
 h1::after { z-index: -1; -webkit-text-stroke: 16px var(--k); }
 .sub { font: 800 40px/1 var(--head); color: var(--y); letter-spacing: 1px; margin-left: 2px; }
 .tag { color: var(--t2); font-weight: 600; margin: 1px 0 0 2px; }
-.hero { width: 270px; height: 212px; object-fit: contain; object-position: bottom; }
+.hero { width: 270px; height: 212px; }
+.hero.photo img { --c: 19.7px; position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); object-fit: cover; object-position: top; }
 .hero.missing { display: grid; place-items: center; font: 700 34px/1 var(--head); }
 .hero.missing::before { --c: 20.2px; inset: 3px; background: var(--p); }
 
@@ -79,4 +80,4 @@ footer p i { margin: 0 12px; }
 .story #canvas::before, .story #canvas::after { content: ""; position: absolute; z-index: -1; left: 0; right: 0; background: var(--g); opacity: .3; }
 .story #canvas::before { top: 70px; height: 150px; clip-path: polygon(0 100%, 0 96%, 50% 0, 100% 96%, 100% 100%, 50% 4%); }
 .story #canvas::after { bottom: 130px; height: 150px; clip-path: polygon(0 0, 0 4%, 50% 100%, 100% 4%, 100% 0, 50% 96%); }
-.story img.hero { height: 372px; margin-top: -160px; }
+.story .hero.photo { height: 372px; margin-top: -160px; }
