@@ -10,7 +10,7 @@
       "items": [
         { "name": "Boots of the Arcane" },
         { "name": "Venomous Staff", "label": "ANTI-HEAL" },
-        { "name": "Insatiable Tome" },
+        { "name": "Formless" },
         { "name": "Scepter of Reverberation" },
         { "name": "Savant's Wrath" },
         { "name": "Void Staff" }
@@ -23,7 +23,7 @@
         { "name": "Boots of the Arcane" },
         { "name": "Scepter of Reverberation" },
         { "name": "Savant's Wrath" },
-        { "name": "Ardent Dominion" },
+        { "name": "Formless" },
         { "name": "Void Staff" },
         { "name": "Staves of Sorcery" }
       ],
