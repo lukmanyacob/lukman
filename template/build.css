@@ -73,3 +73,10 @@ footer { text-align: center; --l: 260px; --dx: 6px; } /* dx: lambang dalam fail 
 footer p { margin-top: 8px; font: 600 27px/1 var(--head); color: var(--t2); }
 footer p b { color: var(--y); font: 800 30px/1 var(--head); }
 footer p i { margin: 0 12px; }
+
+/* Story 1080x1920: 250px atas dan 350px bawah kosong daripada teks (UI TikTok/IG) */
+.story #canvas { height: 1920px; padding: 252px 0 354px; position: relative; isolation: isolate; }
+.story #canvas::before, .story #canvas::after { content: ""; position: absolute; z-index: -1; left: 0; right: 0; background: var(--g); opacity: .3; }
+.story #canvas::before { top: 70px; height: 150px; clip-path: polygon(0 100%, 0 96%, 50% 0, 100% 96%, 100% 100%, 50% 4%); }
+.story #canvas::after { bottom: 130px; height: 150px; clip-path: polygon(0 0, 0 4%, 50% 100%, 100% 4%, 100% 0, 50% 96%); }
+.story img.hero { height: 372px; margin-top: -160px; }
