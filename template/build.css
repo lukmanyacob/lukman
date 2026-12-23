@@ -54,12 +54,13 @@ header p { display: flex; justify-content: space-between; align-items: baseline;
 .situasi { display: flex; align-items: center; justify-content: space-between; }
 .pick { --s: 78px; display: flex; align-items: center; gap: 12px; font: 600 28px/1 var(--head); }
 
-.formless .in { --s: 104px; display: flex; align-items: center; gap: 20px; padding: 15px 22px; }
+.formless .in { --s: 104px; display: flex; align-items: center; gap: 20px; padding: 18px 26px; }
 .formless .in > div:last-child { flex: 1; }
 .kicker { font: 800 33px/1 var(--head); color: var(--w); white-space: nowrap; }
 .kicker b { color: var(--y); font-weight: 900; }
 .formless .label { margin-left: auto; }
-.stats { display: flex; justify-content: space-between; margin-top: 14px; font: 700 30px/1 var(--head); color: var(--y); }
+.stats { display: flex; justify-content: space-between; margin-top: 12px; font: 700 30px/1 var(--head); color: var(--y); }
+.effect { margin-top: 10px; font: 600 26px/1 var(--head); white-space: nowrap; }
 
 /* Jalur logo: baris 206-318 daripada 500px. Bahagian kosong atas (70px) dan bawah (49px) dipotong dari ruang susun. */
 footer { text-align: center; --l: 260px; --dx: 6px; } /* dx: lambang dalam fail logo lari 12px ke kanan */

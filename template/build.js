@@ -34,9 +34,10 @@ function renderBuild(d, images) {
       ${s.items.map(it => `<div class="pick">${icon(it.name)}<span>${esc(it.when)}</span></div>`).join('')}
     </section>
     <section class="shield formless"><div class="in">
-      ${icon(h.name)}
+      ${images[itemPath(h.name)] ? icon(h.name) : ''}
       <div><div class="head"><p class="kicker">${esc(h.kicker)}: <b>${esc(h.name.toUpperCase())} ${esc(h.suffix)}</b></p><em class="label">${esc(h.label)}</em></div>
-      <p class="stats">${h.stats.map(x => `<b>${esc(x)}</b>`).join('')}</p></div>
+      <p class="stats">${h.stats.map(x => `<b>${esc(x)}</b>`).join('')}</p>
+      <p class="effect">${esc(h.effect)}</p></div>
     </div></section>
     <footer>
       <div class="banner"><div class="bar"></div><img src="../assets/brand/logo.png" alt=""></div>
